@@ -23,6 +23,9 @@ import org.firstinspires.ftc.Maverick.Subsystems.Intake.Intake;
 import org.firstinspires.ftc.Maverick.Subsystems.Shooter.Shooter;
 import org.firstinspires.ftc.Maverick.Subsystems.Shooter.Vision.Vision;
 import org.firstinspires.ftc.Maverick.Subsystems.Transfer.Transfer;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
 import java.util.List;
 
@@ -71,7 +74,7 @@ public class FLOWER_DoubleTip_AndParkAuto extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(56, 8, 90);
+    private final Pose start = poseFactory.of(54.9709, 8.2058, 90);
     private final Pose path1 = poseFactory.of(56.3773, 23.8655, 90);
     private final Pose point2 = poseFactory.of(17.7374, 46.6041, 149.5243);
     private final Pose point3 = poseFactory.of(7.8222, 46.5181, -179.5032);
@@ -151,6 +154,8 @@ public class FLOWER_DoubleTip_AndParkAuto extends LinearOpMode {
         assert follower != null;
         follower.setPose(start);
         follower.update();
+        drive.setPose(new Pose2D(DistanceUnit.INCH, start.x(), start.y(), AngleUnit.RADIANS, start.heading()));
+
         for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
 
         syncPose();
