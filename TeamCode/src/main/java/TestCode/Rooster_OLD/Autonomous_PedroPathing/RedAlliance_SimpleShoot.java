@@ -1,6 +1,5 @@
-package org.firstinspires.ftc.Rooster_OLD.Autonomous_PedroPathing;
+package TestCode.Rooster_OLD.Autonomous_PedroPathing;
 
-import static com.pedropathing.api.Paths.*;
 import com.pedropathing.api.Paths;
 
 import com.pedropathing.api.PoseFactory;
@@ -10,11 +9,12 @@ import com.pedropathing.paths.Path;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import static com.pedropathing.ivy.Scheduler.schedule;
-import static com.pedropathing.ivy.commands.Commands.*;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+
+import TestCode.Rooster_OLD.pedro.Constants;
 
 @Autonomous(name = "AutoPath", group = "Autonomous")
 public class RedAlliance_SimpleShoot extends LinearOpMode {
@@ -36,7 +36,7 @@ public class RedAlliance_SimpleShoot extends LinearOpMode {
     @Override
     public void runOpMode() {
         Scheduler.reset();
-        follower = org.firstinspires.ftc.RoosterDrive_Version1.pedro.Constants.create(hardwareMap);
+        follower = Constants.create(hardwareMap);
         follower.setPose(start);
         follower.update();
 
