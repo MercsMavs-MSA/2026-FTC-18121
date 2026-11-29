@@ -177,35 +177,36 @@ public class Robot extends OpMode {
 
     private String controlStatus = "";
 
-    /** Driver + operator scheme. Returns true while the operator is shooting. */
+    /** Driver + operator scheme (with single-gamepad fallback). Returns true while shooting. */
     private boolean twoDriverControls() {
-        // ===== OPERATOR (gamepad 2) =====
-        if (gamepad2.yWasPressed()) transfer.toggleGate();
-        if (gamepad2.backWasPressed()) {
+        // ===== OPERATOR (gamepad 2) + DRIVER (gamepad 1) =====
+        if (gamepad2.yWasPressed() || gamepad1.dpadUpWasPressed()) transfer.toggleGate();
+        if (gamepad2.backWasPressed() || gamepad1.backWasPressed()) {
             shooter.toggleShotSpeed();                           // CLOSE_RPM <-> FAR_RPM (starts on CLOSE)
-            gamepad2.rumbleBlips(shooter.farShot ? 2 : 1);      // 2 blips = FAR, 1 = CLOSE
+            gamepad2.rumbleBlips(shooter.farShot ? 2 : 1);
+            gamepad1.rumbleBlips(shooter.farShot ? 2 : 1);      // 2 blips = FAR, 1 = CLOSE
         }
-        boolean revUp = gamepad2.right_trigger > 0.5;
-        boolean feedHeld = gamepad2.a;
+        boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5;
+        boolean feedHeld = gamepad2.a || gamepad1.a;
 
-        // ===== DRIVER (gamepad 1) =====
-        boolean intakeHeld = gamepad1.left_trigger > 0.5;
-        boolean outtakeHeld = gamepad1.left_bumper;
+        // ===== DRIVER & OPERATOR INTAKE / OUTTAKE =====
+        boolean intakeHeld = gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5;
+        boolean outtakeHeld = gamepad1.left_bumper || gamepad2.left_bumper;
 
-        // Intake: runs with the operator's feed (pushes the balls up), otherwise the driver's LT / LB
+        // Intake: runs with feed (pushes the balls up), otherwise LT / LB
         if (feedHeld) intake.setState(Intake.State.INTAKING);
         else if (outtakeHeld) intake.setState(Intake.State.REVERSING);
         else if (intakeHeld) intake.setState(Intake.State.INTAKING);
         else intake.setState(Intake.State.OFF);
 
-        // Transfer: the operator's feed wins, then the driver's outtake / intake
-        if (feedHeld) transfer.setState(Transfer.State.TAP_FEED);
+        // Transfer: feed wins (opens gate & feeds), then outtake / intake
+        if (feedHeld) transfer.setState(Transfer.State.FEEDING);
         else if (outtakeHeld) transfer.setState(Transfer.State.REVERSING);
         else if (intakeHeld) transfer.setState(Transfer.State.INTAKING);
         else transfer.setState(Transfer.State.OFF);
 
-        // Shooter: operator's rev up
-        if (revUp) shooter.startShooter();
+        // Shooter: revUp OR feedHeld starts shooter (aims turret + spins flywheel)
+        if (revUp || feedHeld) shooter.startShooter();
         else shooter.idleShooter();
 
         controlStatus = String.format("driver %s | operator %s%s | gate %s",

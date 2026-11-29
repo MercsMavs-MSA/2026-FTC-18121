@@ -10,10 +10,10 @@ import com.qualcomm.robotcore.util.Range;
 
 public class Flywheel {
 
-    // GoBilda 5203 6000 rpm motor (28 encoder ticks per motor turn), belt STEP-UP: wheel turns 1.5x the motor.
+    // GoBilda 5203 6000 rpm motor (28 encoder ticks per motor turn), 1:1 ratio.
     // All rpm values in this file are TRUE WHEEL rpm.
-    public static double MAX_RPM = 4000.0;               // 6000 motor rpm x 1.5 (no load)
-    public static double TICKS_PER_REV = 28.0 * 1.5;     // 18.67 encoder ticks per wheel turn
+    public static double MAX_RPM = 6000.0;               // 6000 motor rpm (1:1 ratio)
+    public static double TICKS_PER_REV = 28.0;           // 28 encoder ticks per wheel turn (1:1 ratio)
 
     /**
      * HUB_PIDF:  the hub's built-in velocity loop with P/I/D/F below.
@@ -27,7 +27,7 @@ public class Flywheel {
 
     // ===== BANG_BANG settings (true wheel rpm) =====
     public static double BANG_BAND_RPM = 90.0;   // sim: 200 held 3 quick balls within 0.5%; 0 (pure bang-bang) overshot ~4%
-    public static double FF_TOP_RPM = 3600.0;   // MEASURE: wheel rpm at full power (FULL_POWER_MODE) on a charged battery
+    public static double FF_TOP_RPM = 5400.0;   // MEASURE: wheel rpm at full power (FULL_POWER_MODE) on a charged battery
     public static double FF_VOLTAGE = 12.5;     // battery voltage when FF_TOP_RPM was measured
     public static double HOLD_KP = 0.0017;      // extra power per rpm below target inside the band
 

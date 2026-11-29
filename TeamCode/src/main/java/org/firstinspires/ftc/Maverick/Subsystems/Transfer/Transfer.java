@@ -113,7 +113,7 @@ public class Transfer {
                 break;
             case TAP_FEED:
                 power = TAP_FEED_POWER;
-                open = gateToggledOpen;
+                open = true;               // feeding opens the gate so pollen flows into the flywheel
                 break;
             case FEEDING:
                 power = FEED_POWER;   // the back-off / wait phases below override this at the start
