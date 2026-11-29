@@ -26,6 +26,8 @@ import org.firstinspires.ftc.Maverick.Subsystems.Transfer.Transfer;
 
 import java.util.List;
 
+import TestCode.Rooster_OLD.pedro.Constants;
+
 /**
  * RED auto (Pedro frame), paths unchanged from the path editor:
  *   Path 1  drive to the shot spot. Shooter spins up + turret aims on the way. Wait 0.5 s, shoot the 4 preloads.
@@ -133,7 +135,7 @@ public class GARDEN_DoubleTip_AndParkAuto extends LinearOpMode {
         shooter = new Shooter(hardwareMap, drive);
         if (Robot.USE_VISION) vision = new Vision(hardwareMap);
 
-        follower = org.firstinspires.ftc.RoosterDrive_Version1.pedro.Constants.create(hardwareMap);
+        follower = Constants.create(hardwareMap);
         assert follower != null;
         follower.setPose(start);
         follower.update();

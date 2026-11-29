@@ -26,6 +26,8 @@ import org.firstinspires.ftc.Maverick.Subsystems.Transfer.Transfer;
 
 import java.util.List;
 
+import TestCode.Rooster_OLD.pedro.Constants;
+
 /**
  *   flower-only auto (Pedro). Start (56, 8).
  *   Path 1  shooter charges + aims on the way. Arrive, wait, shoot 4.
@@ -145,7 +147,7 @@ public class FLOWER_DoubleTip_AndParkAuto extends LinearOpMode {
         shooter = new Shooter(hardwareMap, drive);
         if (Robot.USE_VISION) vision = new Vision(hardwareMap);
 
-        follower = org.firstinspires.ftc.RoosterDrive_Version1.pedro.Constants.create(hardwareMap);
+        follower = Constants.create(hardwareMap);
         assert follower != null;
         follower.setPose(start);
         follower.update();
