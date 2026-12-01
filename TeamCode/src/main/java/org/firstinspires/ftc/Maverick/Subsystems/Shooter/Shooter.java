@@ -35,7 +35,7 @@ public class Shooter {
     public ShooterState shooterState = ShooterState.STOW;
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
 
-    public double turretBias = Math.toRadians(4);     // radians, added to the turret setpoint
+    public double turretBias = Math.toRadians(9);     // radians, added to the turret setpoint
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
     private double aimCorrectionRad = 0.0;   // from Vision
 
