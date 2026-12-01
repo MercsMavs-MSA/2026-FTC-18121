@@ -1,8 +1,8 @@
 package org.firstinspires.ftc.Maverick.Subsystems.Shooter;
 
 /**
- * Turret aiming only: where the turret must point to hit the target, from the robot pose.
- * (No flywheel speed: Shooter uses two constant speeds, CLOSE_RPM and FAR_RPM.)
+ * Where the turret must point to hit the target, from the robot pose, and the shot-map flywheel speed for
+ * that distance. Shooter.USE_SHOT_MAP picks the shot map or the two constant speeds (CLOSE_RPM / FAR_RPM).
  */
 public class ShooterCalculator {
     public static final double TURRET_OFFSET_FORWARD_IN = -2.71;
@@ -19,6 +19,24 @@ public class ShooterCalculator {
 
     public static final double TARGET_HALF_WIDTH_IN = 10.0;
     public static final double BALL_RADIUS_IN = 1.4;
+
+    // ===== SHOT MAP: { distance to the target (in), flywheel speed (TRUE wheel rpm) } =====
+    // Linear interpolation between rows; below the first row / above the last, the end value is used.
+    // Rows must be in order of distance. Keep speeds under Flywheel.MAX_RPM (4000).
+    // PLACEHOLDER values that bracket the tuned constant speeds (CLOSE 3250, FAR 3600): tune each row
+    // with ShotCalibration (telemetry "Distance" shows the distance to use).
+    public static final double[][] SHOT_TABLE = {
+            {  24, 3050 },
+            {  36, 3150 },
+            {  48, 3250 },
+            {  60, 3350 },
+            {  72, 3450 },
+            {  84, 3550 },
+            {  96, 3650 },
+            { 108, 3750 },
+            { 120, 3850 },
+            { 132, 3950 },
+    };
 
     public ShooterCalculator() {}
 
@@ -64,7 +82,27 @@ public class ShooterCalculator {
         // How far off the aim can be and still go in: the opening's half width minus the ball radius.
         double tolerance = Math.atan2(Math.max(0.0, halfWidthIn - ballRadiusIn), Math.max(distance, 1.0));
 
-        return new ShotSolution(best, fieldAngle, distance, tolerance, reachable);
+        double rpm = rpmAt(SHOT_TABLE, distance);
+        boolean inTableRange = SHOT_TABLE.length > 0
+                && distance >= SHOT_TABLE[0][0] && distance <= SHOT_TABLE[SHOT_TABLE.length - 1][0];
+
+        return new ShotSolution(best, fieldAngle, distance, rpm, tolerance, reachable, inTableRange);
+    }
+
+    /** Shot map interpolation: flywheel rpm for this distance. */
+    public static double rpmAt(double[][] table, double d) {
+        if (table.length == 0) return 0.0;
+        if (d <= table[0][0]) return table[0][1];
+        double[] last = table[table.length - 1];
+        if (d >= last[0]) return last[1];
+        for (int i = 0; i < table.length - 1; i++) {
+            double[] a = table[i];
+            double[] b = table[i + 1];
+            if (d >= a[0] && d <= b[0]) {
+                return a[1] + (d - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
+            }
+        }
+        return last[1];
     }
 
     static double wrap(double a) {
@@ -79,16 +117,20 @@ public class ShooterCalculator {
         public final double turretAngleRad;
         public final double fieldAngleRad;
         public final double distanceIn;
+        public final double rpm;              // shot map speed for distanceIn (true wheel rpm)
         public final double aimToleranceRad;
         public final boolean reachable;
+        public final boolean inTableRange;    // false: distance is outside the shot map, the end row's speed is used
 
-        ShotSolution(double turretAngleRad, double fieldAngleRad, double distanceIn,
-                     double aimToleranceRad, boolean reachable) {
+        ShotSolution(double turretAngleRad, double fieldAngleRad, double distanceIn, double rpm,
+                     double aimToleranceRad, boolean reachable, boolean inTableRange) {
             this.turretAngleRad = turretAngleRad;
             this.fieldAngleRad = fieldAngleRad;
             this.distanceIn = distanceIn;
+            this.rpm = rpm;
             this.aimToleranceRad = aimToleranceRad;
             this.reachable = reachable;
+            this.inTableRange = inTableRange;
         }
         public boolean valid() {
             return reachable;

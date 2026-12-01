@@ -7,18 +7,23 @@ import org.firstinspires.ftc.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /**
- * Turret aims at the HIVE (odometry + vision correction). The flywheel uses one of two constant speeds:
- * CLOSE_RPM (default) or FAR_RPM. Back toggles between them (Robot.java).
+ * Turret aims at the HIVE (odometry + vision correction). Flywheel speed, picked by USE_SHOT_MAP:
+ *   true:  the shot map (ShooterCalculator.SHOT_TABLE), interpolated by distance to the HIVE.
+ *   false: one of two constant speeds, CLOSE_RPM (default) or FAR_RPM. Back toggles between them (Robot.java).
  */
 public class Shooter {
 
     public enum ShooterState {
         STOW,
         IDLE,     // not shooting: flywheel at the idle roll, turret parks home (or keeps aiming, see TRACK_WHEN_IDLE)
-        SHOOT,    // RT / A held: turret aims, flywheel at CLOSE_RPM or FAR_RPM
+        SHOOT,    // RT / A held: turret aims, flywheel at the shot map speed (or CLOSE_RPM / FAR_RPM)
     }
 
-    // ===== The two shot speeds (true wheel rpm) =====
+    // ===== FLYWHEEL SPEED MODE =====
+    // true = shot map by distance (ShooterCalculator.SHOT_TABLE), false = constant CLOSE_RPM / FAR_RPM.
+    public static boolean USE_SHOT_MAP = true;
+
+    // ===== The two constant shot speeds (true wheel rpm), used when USE_SHOT_MAP is false =====
     public static double CLOSE_RPM = 3250.0;   // default at the start of every OpMode
     public static double FAR_RPM = 3600.0;
 
@@ -30,7 +35,7 @@ public class Shooter {
     public static double HOME_DELAY_S = 0.5;      // wait this long after shooting ends, so a quick re-press doesn't swing it home and back
 
     // IDLE ROLL: when not shooting, keep the flywheel turning slowly so spin-up starts from here, not 0.
-    public static double IDLE_RPM = 1500.0;      // true wheel rpm; 0 = coast to a stop when idle
+    public static double IDLE_RPM = 1500.0;      // true wh eel rpm; 0 = coast to a stop when idle
 
     public ShooterState shooterState = ShooterState.STOW;
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
@@ -93,8 +98,9 @@ public class Shooter {
         flywheel.update();
     }
 
-    /** The selected shot speed: CLOSE_RPM or FAR_RPM. */
+    /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
     public double shotRpm() {
+        if (USE_SHOT_MAP && calculatedShot != null) return calculatedShot.rpm;
         return farShot ? FAR_RPM : CLOSE_RPM;
     }
 
@@ -142,8 +148,9 @@ public class Shooter {
         return isShooting() && flywheel.atSpeed();
     }
 
-    /** "CLOSE" or "FAR", for telemetry. */
+    /** "MAP", "CLOSE" or "FAR", for telemetry. */
     public String shotName() {
+        if (USE_SHOT_MAP) return "MAP";
         return farShot ? "FAR" : "CLOSE";
     }
 
@@ -153,7 +160,12 @@ public class Shooter {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Shooter State", shooterState);
-        telemetry.addData("Shot speed", "%s  %.0f rpm   (Back toggles)", shotName(), shotRpm());
+        if (USE_SHOT_MAP) {
+            telemetry.addData("Shot speed", "MAP  %.0f rpm at %.0f in%s", shotRpm(), calculatedShot.distanceIn,
+                    calculatedShot.inTableRange ? "" : "  (outside shot map: end row's speed)");
+        } else {
+            telemetry.addData("Shot speed", "%s  %.0f rpm   (Back toggles)", shotName(), shotRpm());
+        }
         telemetry.addData("Distance", "%.1f in", calculatedShot.distanceIn);
         telemetry.addData("Turret", "%.1f / %.1f deg%s",
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(azimuthAngle + turretBias),
