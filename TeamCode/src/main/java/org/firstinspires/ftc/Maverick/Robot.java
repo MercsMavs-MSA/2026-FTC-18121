@@ -28,7 +28,7 @@ import java.util.List;
  *                         A feed: the transfer and intake push only while A is held, so tap it to feed a little at a time,
  *                         Back switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR).
  * The gate opens only on the operator's Y. Driver intake / outtake closes it (and it stays closed), so
- * In-taking always stacks balls against the gate. While the operator holds A the intake runs too, and the
+ * In-taking always stacks balls against the gate. While the operator holds "A" the intake runs too, and the
  * driver's LT / LB don't change anything (the gate stays open).
 
  * TWO_DRIVER = false (old one-driver scheme, everything on gamepad 1)
