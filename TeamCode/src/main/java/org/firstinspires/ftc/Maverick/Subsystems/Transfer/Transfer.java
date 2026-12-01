@@ -26,7 +26,7 @@ public class Transfer {
     public static double GATE_OPEN_POSITION = 0.26;
 
     // TeleOp tap feed: transfer power while the operator holds the feed button.
-    public static double TAP_FEED_POWER = 0.80;
+    public static double TAP_FEED_POWER = 1.0;
     // If intaking starts while the gate is open, the transfer waits this long for the gate to close first,
     // so the ball sitting at the gate isn't pushed into the flywheel.
     public static double GATE_CLOSE_WAIT_MS = 200.0;
