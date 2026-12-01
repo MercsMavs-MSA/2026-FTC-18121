@@ -40,7 +40,7 @@ import java.util.List;
 public class Robot extends OpMode {
 
     // CONTROL SCHEME: true = driver (gamepad 1) + operator (gamepad 2), false = the old one-driver scheme.
-    public static boolean TWO_DRIVER = true;
+    public static boolean TWO_DRIVER = false;
 
     public enum RobotState {   // one-driver scheme only
         IDLE,
