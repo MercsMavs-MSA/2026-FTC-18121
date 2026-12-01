@@ -26,17 +26,17 @@ public class Transfer {
     public static double GATE_OPEN_POSITION = 0.26;
 
     // TeleOp tap feed: transfer power while the operator holds the feed button.
-    public static double TAP_FEED_POWER = 0.55;
+    public static double TAP_FEED_POWER = 0.80;
     // If intaking starts while the gate is open, the transfer waits this long for the gate to close first,
     // so the ball sitting at the gate isn't pushed into the flywheel.
     public static double GATE_CLOSE_WAIT_MS = 200.0;
 
     // ===== FEEDING (autos only). Times are from the moment the gate starts opening =====
     // 1. BACK OFF: run the transfer in reverse for BACKOFF_MS to pull the stored pollen down off the gate.
-    public static double BACKOFF_MS = 120.0;
+    public static double BACKOFF_MS = 0;
     public static double BACKOFF_POWER = -0.4;      // negative = reverse
     // 2. WAIT: transfer off until FEED_DELAY_MS, so the gate finishes moving out of the way.
-    public static double FEED_DELAY_MS = 700.0;     // must be >= BACKOFF_MS (if not, feeding starts right after the back-off)
+    public static double FEED_DELAY_MS = 450.0;     // must be >= BACKOFF_MS (if not, feeding starts right after the back-off)
     // 3. FEED: push the pollen into the shooter.
     public static double FEED_POWER = 0.55;
 
