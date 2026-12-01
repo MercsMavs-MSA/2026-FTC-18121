@@ -38,7 +38,7 @@ public class Vision {
     // ===== Camera mounting on the turret. PLACEHOLDERS: measure on the robot =====
     public static double CAMERA_FORWARD_IN = 0.0;      // in front of the turret's rotation axis, along the shooter direction
     public static double CAMERA_LEFT_IN = 0.0;         // left of the turret's rotation axis: 0, centered on the turret
-    public static double CAMERA_YAW_OFFSET_DEG = 5.25;  // camera points this far left (+) of the shot direction: 0, points with the shooter
+    public static double CAMERA_YAW_OFFSET_DEG = 8;  // camera points this far left (-) of the shot direction: 0, points with the shooter
     public static double CAMERA_PITCH_DEG = 40.0;      // camera tilted up (+) from horizontal
     // The camera is mounted upside down, but the Limelight's own orientation setting is set to upside down,
     // so tx / ty already arrive the right way up. Keep this FALSE, or they get flipped twice.
