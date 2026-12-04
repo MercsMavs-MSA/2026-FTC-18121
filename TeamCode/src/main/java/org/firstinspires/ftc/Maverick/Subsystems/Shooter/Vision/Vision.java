@@ -7,6 +7,7 @@ import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.Maverick.FieldConstants;
 import org.firstinspires.ftc.Maverick.Subsystems.Shooter.ShooterCalculator;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
@@ -22,11 +23,15 @@ import java.util.List;
  * distance used for the flywheel rpm still come from odometry.
 
  * Only the up (scorable) CELL's 4 tags are used: Robot passes that CELL's first tag ID from
- * FieldConstants (red A = 34, red B = 30, blue A = 42, blue B = 38). Tag layout from Salvadrn's
- * BIOBUZZ CellVision: 4 tags in a row centered under the CELL opening.
+ * FieldConstants (red A = 34, red B = 30, blue A = 42, blue B = 38). The 4 tags are in a row on the
+ * CELL's underside, 3.4 in behind the opening's center (FieldConstants.tagRowCenter). The camera's
+ * bearing to that row is compared with odometry's bearing to the SAME point; the angle between the
+ * two is the odometry error, which is then applied to the aim at the opening.
 
  * Frames are only used while the turret and robot are nearly still, so camera latency (~30-50 ms)
- * can't turn motion into a false correction. Readings far from the current correction are thrown out.
+ * can't turn motion into a false correction. A single reading far from the current correction is
+ * thrown out, but REACQUIRE_FRAMES readings in a row that agree with each other replace it: odometry
+ * really has drifted that far, and throwing them out forever would leave the aim wrong all match.
  */
 public class Vision {
 
@@ -40,15 +45,19 @@ public class Vision {
     public static double CAMERA_LEFT_IN = 0.0;         // left of the turret's rotation axis: 0, centered on the turret
     public static double CAMERA_YAW_OFFSET_DEG = 0;  // camera points this far left (+) of the shot direction: 0, points with the shooter
     public static double CAMERA_PITCH_DEG = 45.0;      // camera tilted up (+) from horizontal
-    // The camera is mounted upside down, but the Limelight's own orientation setting is set to upside down,
-    // so tx / ty already arrive the right way up. Keep this FALSE, or they get flipped twice.
-    // Only set true if you put the Limelight's orientation setting back to normal.
+    // The camera is mounted upside down. Set this to match the Limelight's own orientation setting:
+    // false if that setting is upside down (tx / ty already arrive the right way up), true if it is
+    // normal (this code flips them). The wrong one makes vision push the aim the wrong way.
+    // Check: turn the turret LEFT until every up-CELL tag is in the right half of the camera image, hold
+    // still, and "Vision tag tx" must read + (tag right of center). If it reads -, flip this setting.
     public static boolean CAMERA_UPSIDE_DOWN = true;
 
     // ===== Correction behaviour =====
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame
     public static double GAIN = 0.15;                  // fraction of each new reading applied (smoothing)
     public static double OUTLIER_DEG = 12.0;           // ignore readings this far from the current correction
+    public static int REACQUIRE_FRAMES = 8;            // ...unless this many usable frames in a row agree with each other: then jump to them
+    public static double REACQUIRE_AGREE_DEG = 3.0;    // "agree": each within this of their average
     public static double MAX_CORRECTION_DEG = 10.0;
     public static double MAX_TURRET_SPEED_DEG_S = 20.0;
     public static double MAX_ROBOT_TURN_DEG_S = 30.0;
@@ -61,13 +70,15 @@ public class Vision {
     private final Limelight3A limelight;
     private final ElapsedTime clock = new ElapsedTime();
 
-    private double correctionRad = 0.0;
+    private double estimateRad = 0.0;   // aim error vision measures, not clamped: the turret gets at most MAX_CORRECTION_DEG of it
     private double lastFrameTimestamp = Double.NaN;
     private double lastHeading = Double.NaN, lastTime = 0;
     private double lastUsedS = -1e9;
     private double lastReadingDeg = Double.NaN;
     private double lastTagTxDeg = Double.NaN;   // tx of one up-CELL tag after the upside-down flip: + = tag right of center
-    private int tagsSeen = 0, used = 0, rejected = 0;
+    private int tagsSeen = 0, used = 0, rejected = 0, reacquired = 0;
+    private int outlierRun = 0;              // rejected readings in a row that agree with each other
+    private double outlierSumRad = 0.0;
     private String idsSeen = "-";          // every tag ID in the last frame, for diagnosing
     private int expectedFirstId = -1;      // first tag ID of the up CELL, for telemetry
     private String status = "no frames yet";
@@ -95,21 +106,24 @@ public class Vision {
         lastHeading = headingRad;
         lastTime = now;
 
+        // A new up CELL: start over, as Robot does on a tip. Here so the autos, which switch CELLs
+        // without calling reset(), never carry one CELL's correction into the other.
+        if (cellFirstTagId != expectedFirstId) reset();
         expectedFirstId = cellFirstTagId;
         LLResult result = limelight.getLatestResult();
-        if (result == null) { status = "no result from the Limelight"; return; }
-        if (result.getTimestamp() == lastFrameTimestamp) return;   // same frame as last loop
+        if (result == null) { skipFrame("no result from the Limelight"); return; }
+        if (result.getTimestamp() == lastFrameTimestamp) return;   // same frame as last loop: no new frame, so the run goes on
         lastFrameTimestamp = result.getTimestamp();
 
         // Use the tag list directly (not isValid()): we filter by tag ID ourselves below.
         List<LLResultTypes.FiducialResult> all = result.getFiducialResults();
         idsSeen = describeIds(all);
-        if (all == null || all.isEmpty()) { status = "no AprilTags in this frame"; tagsSeen = 0; return; }
+        if (all == null || all.isEmpty()) { tagsSeen = 0; skipFrame("no AprilTags in this frame"); return; }
 
         double ageMs = Math.max(0, result.getStaleness()) + result.getCaptureLatency() + result.getTargetingLatency();
-        if (ageMs > MAX_FRAME_AGE_MS) { status = "frame too old"; return; }
-        if (Math.abs(Math.toDegrees(turretVelRadS)) > MAX_TURRET_SPEED_DEG_S) { status = "waiting: turret moving"; return; }
-        if (Math.abs(turnRateDegS) > MAX_ROBOT_TURN_DEG_S) { status = "waiting: robot turning"; return; }
+        if (ageMs > MAX_FRAME_AGE_MS) { skipFrame("frame too old"); return; }
+        if (Math.abs(Math.toDegrees(turretVelRadS)) > MAX_TURRET_SPEED_DEG_S) { skipFrame("waiting: turret moving"); return; }
+        if (Math.abs(turnRateDegS) > MAX_ROBOT_TURN_DEG_S) { skipFrame("waiting: robot turning"); return; }
 
         // Only the up CELL's tags.
         List<LLResultTypes.FiducialResult> tags = new ArrayList<>();
@@ -119,7 +133,7 @@ public class Vision {
         }
         tagsSeen = tags.size();
         if (!tags.isEmpty()) lastTagTxDeg = (CAMERA_UPSIDE_DOWN ? -1.0 : 1.0) * tags.get(0).getTargetXDegreesNoCrosshair();
-        if (tags.size() < MIN_TAGS) { status = "up CELL: " + tags.size() + " of " + MIN_TAGS + " tags in view"; return; }
+        if (tags.size() < MIN_TAGS) { skipFrame("up CELL: " + tags.size() + " of " + MIN_TAGS + " tags in view"); return; }
 
         // Where the shooter points on the field, and where the camera sits.
         double shotHeading = headingRad + turretAngleRad + ShooterCalculator.TURRET_ZERO_OFFSET_RAD;
@@ -128,46 +142,90 @@ public class Vision {
         double camX = pivotX + CAMERA_FORWARD_IN * Math.cos(shotHeading) - CAMERA_LEFT_IN * Math.sin(shotHeading);
         double camY = pivotY + CAMERA_FORWARD_IN * Math.sin(shotHeading) + CAMERA_LEFT_IN * Math.cos(shotHeading);
 
-        // Odometry's bearing to the goal vs the camera's measured bearing to the tag row center.
-        double predicted = Math.atan2(targetY - camY, targetX - camX);
+        // Odometry's bearing to the tag row center vs the camera's measured bearing to the same point.
+        // (Not the aim point: the tags are 3.4 in behind it, which is 2 to 5 deg off from the side.)
+        double[] row = FieldConstants.tagRowCenter(cellFirstTagId);
+        double rowX = row != null ? row[0] : targetX;
+        double rowY = row != null ? row[1] : targetY;
+        double predicted = Math.atan2(rowY - camY, rowX - camX);
         double measured = shotHeading + Math.toRadians(CAMERA_YAW_OFFSET_DEG) + rowCenterLeftRad(tags, cellFirstTagId);
         double reading = wrap(measured - predicted);
         lastReadingDeg = Math.toDegrees(reading);
 
-        if (Math.abs(Math.toDegrees(reading - correctionRad)) > OUTLIER_DEG) {
+        // Angles are compared the short way round, so +179 and -179 deg are 2 deg apart, not 358.
+        double offEstimate = wrap(reading - estimateRad);
+        if (Math.abs(Math.toDegrees(offEstimate)) > OUTLIER_DEG) {
             rejected++;
-            status = String.format("rejected: %.1f deg from current correction", Math.toDegrees(reading - correctionRad));
+            // A run of far readings that agree with each other is a real error, not noise: take it.
+            double runMean = outlierRun > 0 ? outlierSumRad / outlierRun : reading;
+            double near = runMean + wrap(reading - runMean);   // this reading on the same side of +-180 as the run
+            if (outlierRun > 0 && Math.abs(Math.toDegrees(near - runMean)) > REACQUIRE_AGREE_DEG) {
+                clearOutlierRun();
+                near = reading;
+            }
+            outlierRun++;
+            outlierSumRad += near;
+            if (outlierRun < REACQUIRE_FRAMES) {
+                status = String.format("rejected: %.1f deg from current estimate (%d of %d agree)",
+                        Math.toDegrees(offEstimate), outlierRun, REACQUIRE_FRAMES);
+                return;
+            }
+            estimateRad = wrap(outlierSumRad / outlierRun);
+            clearOutlierRun();
+            reacquired++;
+            used++;
+            lastUsedS = now;
+            status = "re-centered on " + REACQUIRE_FRAMES + " agreeing readings";
             return;
         }
+        clearOutlierRun();
 
-        correctionRad += GAIN * (reading - correctionRad);
-        double max = Math.toRadians(MAX_CORRECTION_DEG);
-        correctionRad = Math.max(-max, Math.min(max, correctionRad));
+        estimateRad = wrap(estimateRad + GAIN * offEstimate);
         used++;
         lastUsedS = now;
-        status = "tracking";
+        status = Math.abs(Math.toDegrees(estimateRad)) > MAX_CORRECTION_DEG
+                ? String.format("tracking, but vision measures %+.1f deg: correction held at MAX_CORRECTION_DEG (check turret zero / odometry)",
+                        Math.toDegrees(estimateRad))
+                : "tracking";
+    }
+
+    /** A frame we can't use breaks a run of agreeing outliers: re-centering needs REACQUIRE_FRAMES usable frames in a row. */
+    private void skipFrame(String why) {
+        status = why;
+        clearOutlierRun();
+    }
+
+    private void clearOutlierRun() {
+        outlierRun = 0;
+        outlierSumRad = 0.0;
+    }
+
+    private static double clampCorrection(double rad) {
+        double max = Math.toRadians(MAX_CORRECTION_DEG);
+        return Math.max(-max, Math.min(max, rad));
     }
 
     /** Add to the turret aim, radians (+ = turn left / CCW). */
-    public double getCorrectionRad() { return correctionRad; }
+    public double getCorrectionRad() { return clampCorrection(estimateRad); }
 
     /** True if a frame was used in the last second. */
     public boolean hasRecentFix() { return clock.seconds() - lastUsedS < 1.0; }
 
     /** Forget the correction: call after the pose or heading is reset, or the target CELL changes. */
     public void reset() {
-        correctionRad = 0.0;
+        estimateRad = 0.0;
         lastReadingDeg = Double.NaN;
+        clearOutlierRun();
         status = "reset";
     }
 
     public void stop() { limelight.stop(); }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addData("Vision", "%s | correction %+.1f deg | last reading %s | tags %d | used %d, rejected %d",
-                status, Math.toDegrees(correctionRad),
+        telemetry.addData("Vision", "%s | correction %+.1f deg | last reading %s | tags %d | used %d, rejected %d, re-centered %d",
+                status, Math.toDegrees(getCorrectionRad()),
                 Double.isNaN(lastReadingDeg) ? "-" : String.format("%+.1f deg", lastReadingDeg),
-                tagsSeen, used, rejected);
+                tagsSeen, used, rejected, reacquired);
         telemetry.addData("Vision tag tx", Double.isNaN(lastTagTxDeg) ? "-"
                 : String.format("%+.1f deg (+ = tag right of image center)", lastTagTxDeg));
         telemetry.addData("Vision tags", "seen %s | using %s", idsSeen,

@@ -3,6 +3,7 @@ package org.firstinspires.ftc.Maverick;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.Maverick.Subsystems.Intake.Intake;
@@ -25,15 +26,17 @@ import java.util.List;
  *                         INIT: X = blue, B = red.
  *   OPERATOR (gamepad 2): RT (hold) rev up: flywheel to speed + turret aims,
  *                         Y toggle the gate open / closed,
- *                         A feed: the transfer and intake push only while A is held, so tap it to feed a little at a time,
+ *                         A feed: the transfer and intake push only while A is held, so tap it to feed a little at a time
+ *                           (with FEED_WAITS_FOR_READY on, each press waits for the flywheel and turret first),
  *                         Back switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR).
  * The gate opens only on the operator's Y. Driver intake / outtake closes it (and it stays closed), so
  * In-taking always stacks balls against the gate. While the operator holds "A" the intake runs too, and the
  * driver's LT / LB don't change anything (the gate stays open).
 
  * TWO_DRIVER = false (old one-driver scheme, everything on gamepad 1)
- *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) feed: opens the gate, backs off, then
- *   feeds (same sequence as the autos), D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset heading,
+ *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) feed: opens the gate, then feeds the
+ *   whole stream while A stays held (with FEED_WAITS_FOR_READY on, it waits for the flywheel and turret first),
+ *   D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset heading,
  *   right stick press switch CELL (only when AUTO_CELL is false).
  */
 @TeleOp(name = "18121 Maverick TeleOp", group = "Robot")
@@ -61,6 +64,17 @@ public class Robot extends OpMode {
     // so the robot also runs with the camera unplugged or missing from the configuration.
     public static boolean USE_VISION = true;
 
+    // FEED WAIT, off by default. true: holding feed (A) waits until the flywheel is at speed and the turret
+    // is aimed before the FIRST ball, then keeps feeding the whole stream while A stays held (no waiting
+    // between balls). While it waits, the gate opens with the transfer and intake stopped (like the autos'
+    // pause between balls), so the gate's FEED_DELAY_MS overlaps the wait. If the flywheel is already at
+    // speed and the turret on target (RT held first), the first ball goes exactly as soon as with false.
+    // After FEED_WAIT_MAX_S it feeds anyway, so a flywheel that never reads "at speed" can't stop us shooting.
+    // false = feed the moment A is pressed (the old behavior). Try true if the first ball of a stream
+    // misses while the flywheel or turret is still getting there.
+    public static boolean FEED_WAITS_FOR_READY = false;
+    public static double FEED_WAIT_MAX_S = 1.5;
+
     // Pedro frame: field center is (72, 72). Overwritten every loop while USE_FIELD_TARGET is true.
     public static double TARGET_X = FieldConstants.FIELD_CENTER;
     public static double TARGET_Y = FieldConstants.FIELD_CENTER;
@@ -75,6 +89,10 @@ public class Robot extends OpMode {
 
     private RobotState robotState = RobotState.IDLE;   // one-driver scheme only
     private FieldConstants.HiveState hiveState = FieldConstants.HiveState.A;   // picked by field half (AUTO_CELL) or Back
+
+    private boolean feedHeldLastLoop = false;
+    private boolean feedStarted = false;   // feeding began during this press of A
+    private final ElapsedTime feedWaitTimer = new ElapsedTime();
 
     @Override
     public void init() {
@@ -98,6 +116,9 @@ public class Robot extends OpMode {
         if (gamepad1.bWasPressed()) ALLIANCE = FieldConstants.Alliance.RED;
         telemetry.addData("Alliance", "%s   (X = blue, B = red)", ALLIANCE);
         telemetry.addData("Start pose", Drive.handoffValid ? "from auto" : "test start (no auto ran)");
+        telemetry.addData("Turret start", Turret.handoffValid
+                ? String.format("from auto (%.0f deg)", Math.toDegrees(Turret.handoffAngleRad))
+                : "ZERO STOP: turn the turret to its stop by hand before START");
         telemetry.update();
     }
 
@@ -111,7 +132,7 @@ public class Robot extends OpMode {
                     AngleUnit.DEGREES, FieldConstants.testStartDeg(ALLIANCE)));
         }
         drive.setDriverForward(FieldConstants.driverForwardRad(ALLIANCE));
-        shooter.getTurret().zeroAt(Turret.handoffAngleRad);
+        shooter.getTurret().zeroAt(Turret.takeHandoffAngle());   // auto's angle once, otherwise the zero stop
         intake.start();
         transfer.start();
         gamepad1.aWasPressed();   // discard the A press from connecting the gamepad (Start + A) so it doesn't reset heading
@@ -166,6 +187,9 @@ public class Robot extends OpMode {
         telemetry.addData("Status", controlStatus);
         telemetry.addData("Flywheel ready", shooter.readyToFire()
                 ? (TWO_DRIVER ? "YES: open gate (Y), tap A to feed" : "YES: hold A to feed") : "no");
+        double offAxis = FieldConstants.offAxisDeg(ALLIANCE, hiveState, drive.getX(), drive.getY());
+        telemetry.addData("Off axis", "%.0f deg%s", offAxis, offAxis > FieldConstants.OFF_AXIS_WARN_DEG
+                ? "  (too far to the side: shots may hit the CELL wall)" : "");
         drive.addTelemetry(telemetry);
         shooter.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);
@@ -188,19 +212,23 @@ public class Robot extends OpMode {
         }
         boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5;
         boolean feedHeld = gamepad2.a || gamepad1.a;
+        boolean feeding = feedAllowed(feedHeld);   // false while A waits for the flywheel and turret
 
         // ===== DRIVER & OPERATOR INTAKE / OUTTAKE =====
         boolean intakeHeld = gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5;
         boolean outtakeHeld = gamepad1.left_bumper || gamepad2.left_bumper;
 
-        // Intake: runs with feed (pushes the balls up), otherwise LT / LB
-        if (feedHeld) intake.setState(Intake.State.INTAKING);
+        // Intake: runs with feed (pushes the balls up), otherwise LT / LB. Off while A waits.
+        if (feeding) intake.setState(Intake.State.INTAKING);
+        else if (feedHeld) intake.setState(Intake.State.OFF);
         else if (outtakeHeld) intake.setState(Intake.State.REVERSING);
         else if (intakeHeld) intake.setState(Intake.State.INTAKING);
         else intake.setState(Intake.State.OFF);
 
-        // Transfer: feed wins (opens gate & feeds), then outtake / intake
-        if (feedHeld) transfer.setState(Transfer.State.FEEDING);
+        // Transfer: feed wins (opens gate & feeds), then outtake / intake. While A waits, the gate opens
+        // but nothing pushes, so the gate's opening time overlaps the wait instead of adding to it.
+        if (feeding) transfer.setState(Transfer.State.FEEDING);
+        else if (feedHeld) transfer.setState(Transfer.State.HOLD_OPEN);
         else if (outtakeHeld) transfer.setState(Transfer.State.REVERSING);
         else if (intakeHeld) transfer.setState(Transfer.State.INTAKING);
         else transfer.setState(Transfer.State.OFF);
@@ -211,7 +239,7 @@ public class Robot extends OpMode {
 
         controlStatus = String.format("driver %s | operator %s%s | gate %s",
                 outtakeHeld ? "OUTTAKING" : intakeHeld ? "INTAKING" : "-",
-                revUp ? "REV UP" : "idle", feedHeld ? " + FEEDING" : "",
+                revUp ? "REV UP" : "idle", feeding ? " + FEEDING" : feedHeld ? " + WAITING TO FEED" : "",
                 transfer.isGateOpen() ? "OPEN" : "CLOSED");
         return revUp || feedHeld;
     }
@@ -225,6 +253,7 @@ public class Robot extends OpMode {
         }
 
         boolean intakeHeld = gamepad1.left_trigger > 0.5;
+        boolean feeding = feedAllowed(gamepad1.a && !gamepad1.left_bumper);   // false while A waits for the flywheel and turret
 
         if (gamepad1.left_bumper) {
             robotState = RobotState.OUTTAKING;
@@ -255,8 +284,13 @@ public class Robot extends OpMode {
                 shooter.startShooter();
                 break;
             case FEEDING:
-                intake.setState(Intake.State.INTAKING);
-                transfer.setState(Transfer.State.FEEDING);
+                if (feeding) {
+                    intake.setState(Intake.State.INTAKING);
+                    transfer.setState(Transfer.State.FEEDING);
+                } else {   // waiting for the flywheel and turret: gate opens, nothing pushes yet
+                    intake.setState(Intake.State.OFF);
+                    transfer.setState(Transfer.State.HOLD_OPEN);
+                }
                 shooter.startShooter();
                 break;
             default:
@@ -266,8 +300,31 @@ public class Robot extends OpMode {
                 break;
         }
 
-        controlStatus = robotState.toString();
+        controlStatus = robotState.toString() + (robotState == RobotState.FEEDING && !feeding ? " (waiting for flywheel / turret)" : "");
         return robotState == RobotState.SPIN_UP || robotState == RobotState.FEEDING;
+    }
+
+    /**
+     * Whether to feed now. With FEED_WAITS_FOR_READY on, the first ball waits until the flywheel is at speed
+     * and the turret is aimed (or FEED_WAIT_MAX_S has passed). After that it stays true until the feed button is let go, so the
+     * flywheel dipping after each ball doesn't stop the stream.
+     */
+    private boolean feedAllowed(boolean feedHeld) {
+        if (!feedHeld) {
+            feedHeldLastLoop = false;
+            feedStarted = false;
+            return false;
+        }
+        if (!feedHeldLastLoop) {
+            feedHeldLastLoop = true;
+            feedWaitTimer.reset();
+        }
+        if (!feedStarted) {
+            feedStarted = !FEED_WAITS_FOR_READY
+                    || (shooter.readyToFire() && shooter.isAimed())
+                    || feedWaitTimer.seconds() >= FEED_WAIT_MAX_S;
+        }
+        return feedStarted;
     }
 
     /**
