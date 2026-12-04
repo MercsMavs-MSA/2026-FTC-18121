@@ -15,10 +15,14 @@ public class ShooterCalculator {
     public static final double TURRET_MIN_RAD = Math.toRadians(TURRET_MIN_DEG);
     public static final double TURRET_MAX_RAD = Math.toRadians(TURRET_MAX_DEG);
     public static final double TURRET_ZERO_OFFSET_RAD = Math.toRadians(TURRET_ZERO_OFFSET_DEG);
-    public static final double LIMIT_TOLERANCE_RAD = Math.toRadians(2.0);
+    public static final double LIMIT_TOLERANCE_RAD = Math.toRadians(1.5);
 
     public static final double TARGET_HALF_WIDTH_IN = 10.0;
     public static final double BALL_RADIUS_IN = 1.4;
+
+    public static final double MinusCloseShotMap = 80;
+    public static final double MinusMedShotMap = 106;
+    public static final double MinusFarShotMap = 122;
 
     // ===== SHOT MAP: { distance to the target (in), flywheel speed (TRUE wheel rpm) } =====
     // Linear interpolation between rows; below the first row / above the last, the end value is used.
@@ -26,16 +30,16 @@ public class ShooterCalculator {
     // PLACEHOLDER values that bracket the tuned constant speeds (CLOSE 3250, FAR 3600): tune each row
     // with ShotCalibration (telemetry "Distance" shows the distance to use).
     public static final double[][] SHOT_TABLE = {
-            {  24, 3150 },
-            {  36, 3250 },
-            {  48, 3300 },
-            {  60, 3400 },
-            {  72, 3500 },
-            {  84, 3600 },
-            {  96, 3675 },
-            { 108, 3775 },
-            { 120, 3900 },
-            { 132, 4050 },
+            {  24, 3150-MinusCloseShotMap },
+            {  36, 3250-MinusCloseShotMap },
+            {  48, 3300-MinusCloseShotMap },
+            {  60, 3400-MinusMedShotMap },
+            {  72, 3500-MinusMedShotMap },
+            {  84, 3600-MinusMedShotMap },
+            {  96, 3675-MinusMedShotMap },
+            { 108, 3775-MinusFarShotMap },
+            { 120, 3900-MinusFarShotMap },
+            { 132, 4050-MinusFarShotMap },
     };
 
     public ShooterCalculator() {}

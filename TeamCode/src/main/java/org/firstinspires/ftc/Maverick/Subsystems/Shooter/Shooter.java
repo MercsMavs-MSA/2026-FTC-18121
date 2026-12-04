@@ -30,7 +30,7 @@ public class Shooter {
     // ===== Turret =====
     // false: the turret aims only while shooting and parks at HOME_DEG otherwise (keeps the wiring slack).
     // true:  the turret keeps aiming at the HIVE all the time.
-    public static boolean TRACK_WHEN_IDLE = true;
+    public static boolean TRACK_WHEN_IDLE = false;
     public static double HOME_DEG = 0.0;          // 0 = the zero position it starts in
     public static double HOME_DELAY_S = 0.5;      // wait this long after shooting ends, so a quick re-press doesn't swing it home and back
     public static double AIM_READY_DEG = 3.0;     // isAimed(): turret within this of its target
