@@ -107,7 +107,9 @@ public class Vision {
         lastHeading = headingRad;
         lastTime = now;
 
-        if (cellFirstTagId != expectedFirstId) clearOutlierRun();   // a run counts one CELL's tags only
+        // A new up CELL: start over, as Robot does on a tip. Here so the autos, which switch CELLs
+        // without calling reset(), never carry one CELL's correction into the other.
+        if (cellFirstTagId != expectedFirstId) reset();
         expectedFirstId = cellFirstTagId;
         LLResult result = limelight.getLatestResult();
         if (result == null) { skipFrame("no result from the Limelight"); return; }
@@ -151,19 +153,25 @@ public class Vision {
         double reading = wrap(measured - predicted);
         lastReadingDeg = Math.toDegrees(reading);
 
-        if (Math.abs(Math.toDegrees(reading - estimateRad)) > OUTLIER_DEG) {
+        // Angles are compared the short way round, so +179 and -179 deg are 2 deg apart, not 358.
+        double offEstimate = wrap(reading - estimateRad);
+        if (Math.abs(Math.toDegrees(offEstimate)) > OUTLIER_DEG) {
             rejected++;
             // A run of far readings that agree with each other is a real error, not noise: take it.
             double runMean = outlierRun > 0 ? outlierSumRad / outlierRun : reading;
-            if (outlierRun > 0 && Math.abs(Math.toDegrees(reading - runMean)) > REACQUIRE_AGREE_DEG) clearOutlierRun();
+            double near = runMean + wrap(reading - runMean);   // this reading on the same side of +-180 as the run
+            if (outlierRun > 0 && Math.abs(Math.toDegrees(near - runMean)) > REACQUIRE_AGREE_DEG) {
+                clearOutlierRun();
+                near = reading;
+            }
             outlierRun++;
-            outlierSumRad += reading;
+            outlierSumRad += near;
             if (outlierRun < REACQUIRE_FRAMES) {
                 status = String.format("rejected: %.1f deg from current estimate (%d of %d agree)",
-                        Math.toDegrees(reading - estimateRad), outlierRun, REACQUIRE_FRAMES);
+                        Math.toDegrees(offEstimate), outlierRun, REACQUIRE_FRAMES);
                 return;
             }
-            estimateRad = outlierSumRad / outlierRun;
+            estimateRad = wrap(outlierSumRad / outlierRun);
             clearOutlierRun();
             reacquired++;
             used++;
@@ -173,7 +181,7 @@ public class Vision {
         }
         clearOutlierRun();
 
-        estimateRad += GAIN * (reading - estimateRad);
+        estimateRad = wrap(estimateRad + GAIN * offEstimate);
         used++;
         lastUsedS = now;
         status = Math.abs(Math.toDegrees(estimateRad)) > MAX_CORRECTION_DEG
