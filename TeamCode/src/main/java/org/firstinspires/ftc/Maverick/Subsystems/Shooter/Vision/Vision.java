@@ -39,17 +39,17 @@ public class Vision {
     public static double CAMERA_FORWARD_IN = 0.0;      // in front of the turret's rotation axis, along the shooter direction
     public static double CAMERA_LEFT_IN = 0.0;         // left of the turret's rotation axis: 0, centered on the turret
     public static double CAMERA_YAW_OFFSET_DEG = 0;  // camera points this far left (+) of the shot direction: 0, points with the shooter
-    public static double CAMERA_PITCH_DEG = 40.0;      // camera tilted up (+) from horizontal
+    public static double CAMERA_PITCH_DEG = 45.0;      // camera tilted up (+) from horizontal
     // The camera is mounted upside down, but the Limelight's own orientation setting is set to upside down,
     // so tx / ty already arrive the right way up. Keep this FALSE, or they get flipped twice.
     // Only set true if you put the Limelight's orientation setting back to normal.
-    public static boolean CAMERA_UPSIDE_DOWN = false;
+    public static boolean CAMERA_UPSIDE_DOWN = true;
 
     // ===== Correction behaviour =====
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame
     public static double GAIN = 0.15;                  // fraction of each new reading applied (smoothing)
     public static double OUTLIER_DEG = 12.0;           // ignore readings this far from the current correction
-    public static double MAX_CORRECTION_DEG = 15.0;
+    public static double MAX_CORRECTION_DEG = 10.0;
     public static double MAX_TURRET_SPEED_DEG_S = 20.0;
     public static double MAX_ROBOT_TURN_DEG_S = 30.0;
     public static double MAX_FRAME_AGE_MS = 100.0;

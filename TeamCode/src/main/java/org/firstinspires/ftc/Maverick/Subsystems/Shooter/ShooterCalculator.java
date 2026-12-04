@@ -26,16 +26,16 @@ public class ShooterCalculator {
     // PLACEHOLDER values that bracket the tuned constant speeds (CLOSE 3250, FAR 3600): tune each row
     // with ShotCalibration (telemetry "Distance" shows the distance to use).
     public static final double[][] SHOT_TABLE = {
-            {  24, 3050 },
-            {  36, 3150 },
-            {  48, 3250 },
-            {  60, 3350 },
-            {  72, 3450 },
-            {  84, 3550 },
-            {  96, 3650 },
-            { 108, 3750 },
-            { 120, 3850 },
-            { 132, 3950 },
+            {  24, 3150 },
+            {  36, 3250 },
+            {  48, 3300 },
+            {  60, 3400 },
+            {  72, 3500 },
+            {  84, 3600 },
+            {  96, 3675 },
+            { 108, 3775 },
+            { 120, 3900 },
+            { 132, 4050 },
     };
 
     public ShooterCalculator() {}
