@@ -45,13 +45,12 @@ public class Vision {
     public static double CAMERA_LEFT_IN = 0.0;         // left of the turret's rotation axis: 0, centered on the turret
     public static double CAMERA_YAW_OFFSET_DEG = 0;  // camera points this far left (+) of the shot direction: 0, points with the shooter
     public static double CAMERA_PITCH_DEG = 45.0;      // camera tilted up (+) from horizontal
-    // The camera is mounted upside down, but the Limelight's own orientation setting is set to upside down,
-    // so tx / ty already arrive the right way up. Keep this FALSE, or they get flipped twice.
-    // Only set true if you put the Limelight's orientation setting back to normal.
+    // The camera is mounted upside down. Set this to match the Limelight's own orientation setting:
+    // false if that setting is upside down (tx / ty already arrive the right way up), true if it is
+    // normal (this code flips them). The wrong one makes vision push the aim the wrong way.
     // Check: turn the turret LEFT until every up-CELL tag is in the right half of the camera image, hold
-    // still, and "Vision tag tx" must read + (tag right of center). If it reads -, this setting is the
-    // wrong one for how the Limelight is set up.
-    public static boolean CAMERA_UPSIDE_DOWN = false;
+    // still, and "Vision tag tx" must read + (tag right of center). If it reads -, flip this setting.
+    public static boolean CAMERA_UPSIDE_DOWN = true;
 
     // ===== Correction behaviour =====
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame

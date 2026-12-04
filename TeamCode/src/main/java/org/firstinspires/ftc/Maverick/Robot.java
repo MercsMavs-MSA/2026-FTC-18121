@@ -27,15 +27,15 @@ import java.util.List;
  *   OPERATOR (gamepad 2): RT (hold) rev up: flywheel to speed + turret aims,
  *                         Y toggle the gate open / closed,
  *                         A feed: the transfer and intake push only while A is held, so tap it to feed a little at a time
- *                           (each press waits for the flywheel and turret first, see FEED_WAITS_FOR_READY),
+ *                           (with FEED_WAITS_FOR_READY on, each press waits for the flywheel and turret first),
  *                         Back switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR).
  * The gate opens only on the operator's Y. Driver intake / outtake closes it (and it stays closed), so
  * In-taking always stacks balls against the gate. While the operator holds "A" the intake runs too, and the
  * driver's LT / LB don't change anything (the gate stays open).
 
  * TWO_DRIVER = false (old one-driver scheme, everything on gamepad 1)
- *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) feed: opens the gate, waits for the
- *   flywheel and turret, then feeds the whole stream while A stays held (same sequence as the autos),
+ *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) feed: opens the gate, then feeds the
+ *   whole stream while A stays held (with FEED_WAITS_FOR_READY on, it waits for the flywheel and turret first),
  *   D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset heading,
  *   right stick press switch CELL (only when AUTO_CELL is false).
  */
@@ -64,14 +64,15 @@ public class Robot extends OpMode {
     // so the robot also runs with the camera unplugged or missing from the configuration.
     public static boolean USE_VISION = true;
 
-    // FEED WAIT: holding feed (A) waits until the flywheel is at speed and the turret is aimed before the
-    // FIRST ball, then keeps feeding the whole stream while A stays held (no waiting between balls).
-    // While it waits, the gate opens with the transfer and intake stopped (like the autos' pause between
-    // balls), so the gate's FEED_DELAY_MS overlaps the wait. If the flywheel is already at speed and the
-    // turret on target (RT held first), the first ball goes exactly as soon as before.
+    // FEED WAIT, off by default. true: holding feed (A) waits until the flywheel is at speed and the turret
+    // is aimed before the FIRST ball, then keeps feeding the whole stream while A stays held (no waiting
+    // between balls). While it waits, the gate opens with the transfer and intake stopped (like the autos'
+    // pause between balls), so the gate's FEED_DELAY_MS overlaps the wait. If the flywheel is already at
+    // speed and the turret on target (RT held first), the first ball goes exactly as soon as with false.
     // After FEED_WAIT_MAX_S it feeds anyway, so a flywheel that never reads "at speed" can't stop us shooting.
-    // false = feed the moment A is pressed (the old behavior).
-    public static boolean FEED_WAITS_FOR_READY = true;
+    // false = feed the moment A is pressed (the old behavior). Try true if the first ball of a stream
+    // misses while the flywheel or turret is still getting there.
+    public static boolean FEED_WAITS_FOR_READY = false;
     public static double FEED_WAIT_MAX_S = 1.5;
 
     // Pedro frame: field center is (72, 72). Overwritten every loop while USE_FIELD_TARGET is true.
@@ -304,8 +305,8 @@ public class Robot extends OpMode {
     }
 
     /**
-     * Whether to feed now. The first ball waits until the flywheel is at speed and the turret is aimed (or
-     * FEED_WAIT_MAX_S has passed). After that it stays true until the feed button is let go, so the
+     * Whether to feed now. With FEED_WAITS_FOR_READY on, the first ball waits until the flywheel is at speed
+     * and the turret is aimed (or FEED_WAIT_MAX_S has passed). After that it stays true until the feed button is let go, so the
      * flywheel dipping after each ball doesn't stop the stream.
      */
     private boolean feedAllowed(boolean feedHeld) {
