@@ -48,8 +48,9 @@ public class Vision {
     // The camera is mounted upside down, but the Limelight's own orientation setting is set to upside down,
     // so tx / ty already arrive the right way up. Keep this FALSE, or they get flipped twice.
     // Only set true if you put the Limelight's orientation setting back to normal.
-    // Check: turn the turret a little LEFT of the tags. "Vision tag tx" must read + (tag right of center).
-    // If it reads -, this setting is the wrong one for how the Limelight is set up.
+    // Check: turn the turret LEFT until every up-CELL tag is in the right half of the camera image, hold
+    // still, and "Vision tag tx" must read + (tag right of center). If it reads -, this setting is the
+    // wrong one for how the Limelight is set up.
     public static boolean CAMERA_UPSIDE_DOWN = false;
 
     // ===== Correction behaviour =====
@@ -70,7 +71,7 @@ public class Vision {
     private final Limelight3A limelight;
     private final ElapsedTime clock = new ElapsedTime();
 
-    private double correctionRad = 0.0;
+    private double estimateRad = 0.0;   // aim error vision measures, not clamped: the turret gets at most MAX_CORRECTION_DEG of it
     private double lastFrameTimestamp = Double.NaN;
     private double lastHeading = Double.NaN, lastTime = 0;
     private double lastUsedS = -1e9;
@@ -150,7 +151,7 @@ public class Vision {
         double reading = wrap(measured - predicted);
         lastReadingDeg = Math.toDegrees(reading);
 
-        if (Math.abs(Math.toDegrees(reading - correctionRad)) > OUTLIER_DEG) {
+        if (Math.abs(Math.toDegrees(reading - estimateRad)) > OUTLIER_DEG) {
             rejected++;
             // A run of far readings that agree with each other is a real error, not noise: take it.
             double runMean = outlierRun > 0 ? outlierSumRad / outlierRun : reading;
@@ -158,11 +159,11 @@ public class Vision {
             outlierRun++;
             outlierSumRad += reading;
             if (outlierRun < REACQUIRE_FRAMES) {
-                status = String.format("rejected: %.1f deg from current correction (%d of %d agree)",
-                        Math.toDegrees(reading - correctionRad), outlierRun, REACQUIRE_FRAMES);
+                status = String.format("rejected: %.1f deg from current estimate (%d of %d agree)",
+                        Math.toDegrees(reading - estimateRad), outlierRun, REACQUIRE_FRAMES);
                 return;
             }
-            correctionRad = clampCorrection(outlierSumRad / outlierRun);
+            estimateRad = outlierSumRad / outlierRun;
             clearOutlierRun();
             reacquired++;
             used++;
@@ -172,12 +173,13 @@ public class Vision {
         }
         clearOutlierRun();
 
-        correctionRad += GAIN * (reading - correctionRad);
-        correctionRad = clampCorrection(correctionRad);
+        estimateRad += GAIN * (reading - estimateRad);
         used++;
         lastUsedS = now;
-        status = Math.abs(Math.toDegrees(correctionRad)) >= MAX_CORRECTION_DEG
-                ? "tracking, correction at MAX_CORRECTION_DEG (check turret zero / odometry)" : "tracking";
+        status = Math.abs(Math.toDegrees(estimateRad)) > MAX_CORRECTION_DEG
+                ? String.format("tracking, but vision measures %+.1f deg: correction held at MAX_CORRECTION_DEG (check turret zero / odometry)",
+                        Math.toDegrees(estimateRad))
+                : "tracking";
     }
 
     /** A frame we can't use breaks a run of agreeing outliers: re-centering needs REACQUIRE_FRAMES usable frames in a row. */
@@ -197,14 +199,14 @@ public class Vision {
     }
 
     /** Add to the turret aim, radians (+ = turn left / CCW). */
-    public double getCorrectionRad() { return correctionRad; }
+    public double getCorrectionRad() { return clampCorrection(estimateRad); }
 
     /** True if a frame was used in the last second. */
     public boolean hasRecentFix() { return clock.seconds() - lastUsedS < 1.0; }
 
     /** Forget the correction: call after the pose or heading is reset, or the target CELL changes. */
     public void reset() {
-        correctionRad = 0.0;
+        estimateRad = 0.0;
         lastReadingDeg = Double.NaN;
         clearOutlierRun();
         status = "reset";
@@ -214,7 +216,7 @@ public class Vision {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Vision", "%s | correction %+.1f deg | last reading %s | tags %d | used %d, rejected %d, re-centered %d",
-                status, Math.toDegrees(correctionRad),
+                status, Math.toDegrees(getCorrectionRad()),
                 Double.isNaN(lastReadingDeg) ? "-" : String.format("%+.1f deg", lastReadingDeg),
                 tagsSeen, used, rejected, reacquired);
         telemetry.addData("Vision tag tx", Double.isNaN(lastTagTxDeg) ? "-"
