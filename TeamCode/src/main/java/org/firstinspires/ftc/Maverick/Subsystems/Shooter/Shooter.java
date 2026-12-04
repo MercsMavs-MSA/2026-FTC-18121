@@ -33,6 +33,7 @@ public class Shooter {
     public static boolean TRACK_WHEN_IDLE = true;
     public static double HOME_DEG = 0.0;          // 0 = the zero position it starts in
     public static double HOME_DELAY_S = 0.5;      // wait this long after shooting ends, so a quick re-press doesn't swing it home and back
+    public static double AIM_READY_DEG = 3.0;     // isAimed(): turret within this of its target
 
     // IDLE ROLL: when not shooting, keep the flywheel turning slowly so spin-up starts from here, not 0.
     public static double IDLE_RPM = 1500.0;      // true wh eel rpm; 0 = coast to a stop when idle
@@ -143,9 +144,14 @@ public class Shooter {
         return shooterState == ShooterState.SHOOT;
     }
 
-    /** Driver hint only: the flywheel is spinning for a shot and is at speed. Nothing waits on this. */
+    /** The flywheel is spinning for a shot and is at speed. TeleOp's feed waits on this and isAimed() for the first ball. */
     public boolean readyToFire() {
         return isShooting() && flywheel.atSpeed();
+    }
+
+    /** The turret is within AIM_READY_DEG of where it was told to point. */
+    public boolean isAimed() {
+        return isShooting() && turret.atTarget(Math.toRadians(AIM_READY_DEG));
     }
 
     /** "MAP", "CLOSE" or "FAR", for telemetry. */
@@ -171,6 +177,6 @@ public class Shooter {
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(azimuthAngle + turretBias),
                 calculatedShot.reachable ? "" : " (target outside turret travel)");
         telemetry.addData("Flywheel", "%.0f / %.0f rpm", flywheel.getRpm(), flywheel.getTargetRpm());
-        telemetry.addData("At speed", readyToFire());
+        telemetry.addData("At speed / aimed", "%s / %s", readyToFire(), isAimed());
     }
 }

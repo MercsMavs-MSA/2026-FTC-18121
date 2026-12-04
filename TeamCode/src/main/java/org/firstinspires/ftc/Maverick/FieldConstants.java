@@ -36,6 +36,18 @@ public final class FieldConstants {
     /** First AprilTag ID of each red CELL (Vision): A = 34-37 (audience CELL), B = 30-33 (far CELL). Blue = +8. */
     public static final int RED_TAG_A = 34, RED_TAG_B = 30;
 
+    // ---------------- Tag row centers (the up CELL's 4 tags), RED, Pedro frame ----------------
+    // The tags are on the CELL's underside, facing down, 3.4 in BEHIND the opening's center (farther from
+    // where we shoot) and about 8.5 in lower. Vision measures where this point is, so it must compare
+    // against this point, not the aim point: from off to the side the two are 2 to 5 deg apart.
+    // 12303 (CAD, manual table 7.3): cell A tags FTC x = 13.10, y = -19.24 to -6.24 (center -12.74);
+    // cell B tags FTC x = -13.08, same y. Converted the same way as the aim points above.
+    public static final double RED_TAGS_A_X = 59.26, RED_TAGS_A_Y = 58.90;
+    public static final double RED_TAGS_B_X = 59.26, RED_TAGS_B_Y = 85.08;
+
+    /** Shots more than about this far off the opening's center line start to hit the CELL's side wall (12303). */
+    public static final double OFF_AXIS_WARN_DEG = 40.0;
+
     // ---------------- Driver station direction ----------------
     /**
      * Field heading pointing straight AWAY from each alliance's drivers, used for field-relative driving
@@ -64,6 +76,33 @@ public final class FieldConstants {
     public static int aimTagFirstId(Alliance a, HiveState s) {
         int red = (s == HiveState.A) ? RED_TAG_A : RED_TAG_B;
         return a == Alliance.RED ? red : red + 8;
+    }
+
+    /** Center of the tag row whose first tag ID is firstTagId, as {x, y}. Null if the ID is not a CELL's first tag. */
+    public static double[] tagRowCenter(int firstTagId) {
+        for (Alliance a : Alliance.values()) {
+            for (HiveState s : HiveState.values()) {
+                if (aimTagFirstId(a, s) != firstTagId) continue;
+                double x = (s == HiveState.A) ? RED_TAGS_A_X : RED_TAGS_B_X;
+                double y = (s == HiveState.A) ? RED_TAGS_A_Y : RED_TAGS_B_Y;
+                return a == Alliance.RED ? new double[]{x, y} : new double[]{2 * FIELD_CENTER - x, 2 * FIELD_CENTER - y};
+            }
+        }
+        return null;
+    }
+
+    /**
+     * How far (deg) the robot at (x, y) is off the up CELL's center line: 0 = straight in front of the
+     * opening. The opening faces from the tag row toward the aim point.
+     */
+    public static double offAxisDeg(Alliance a, HiveState s, double x, double y) {
+        double aimX = aimX(a, s), aimY = aimY(a, s);
+        double[] tags = tagRowCenter(aimTagFirstId(a, s));
+        double facing = Math.atan2(aimY - tags[1], aimX - tags[0]);
+        double toRobot = Math.atan2(y - aimY, x - aimX);
+        double d = toRobot - facing;
+        d = d - 2.0 * Math.PI * Math.floor((d + Math.PI) / (2.0 * Math.PI));
+        return Math.abs(Math.toDegrees(d));
     }
 
     public static double driverForwardRad(Alliance a) {
