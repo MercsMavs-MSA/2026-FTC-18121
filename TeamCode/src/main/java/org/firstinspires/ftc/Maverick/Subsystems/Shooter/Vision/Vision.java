@@ -48,7 +48,9 @@ public class Vision {
     // The camera is mounted upside down, but the Limelight's own orientation setting is set to upside down,
     // so tx / ty already arrive the right way up. Keep this FALSE, or they get flipped twice.
     // Only set true if you put the Limelight's orientation setting back to normal.
-    public static boolean CAMERA_UPSIDE_DOWN = true;
+    // Check: turn the turret a little LEFT of the tags. "Vision tag tx" must read + (tag right of center).
+    // If it reads -, this setting is the wrong one for how the Limelight is set up.
+    public static boolean CAMERA_UPSIDE_DOWN = false;
 
     // ===== Correction behaviour =====
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame

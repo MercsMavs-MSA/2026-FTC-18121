@@ -41,9 +41,12 @@ public class Shooter {
     public ShooterState shooterState = ShooterState.STOW;
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
 
-    public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
+    // Radians, added to the turret setpoint. Starts at 0: the old values (-1 deg, then +1 deg) were tuned
+    // against the turret stopping short and a stale turret zero, both fixed now. Only set it again if
+    // shots miss the same way from BOTH sides of the hive.
+    public double turretBias = 0.0;
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
-    private double aimCorrectionRad = 0.5;   // from Vision
+    private double aimCorrectionRad = 0.0;   // radians, from Vision every loop: not a tuning knob (use turretBias)
 
     private final Flywheel flywheel;
     private final Turret turret;
