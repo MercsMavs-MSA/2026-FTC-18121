@@ -54,7 +54,7 @@ public class Vision {
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame
     public static double GAIN = 0.15;                  // fraction of each new reading applied (smoothing)
     public static double OUTLIER_DEG = 12.0;           // ignore readings this far from the current correction
-    public static int REACQUIRE_FRAMES = 8;            // ...unless this many in a row agree with each other: then jump to them
+    public static int REACQUIRE_FRAMES = 8;            // ...unless this many usable frames in a row agree with each other: then jump to them
     public static double REACQUIRE_AGREE_DEG = 3.0;    // "agree": each within this of their average
     public static double MAX_CORRECTION_DEG = 15.0;
     public static double MAX_TURRET_SPEED_DEG_S = 20.0;
@@ -104,21 +104,22 @@ public class Vision {
         lastHeading = headingRad;
         lastTime = now;
 
+        if (cellFirstTagId != expectedFirstId) clearOutlierRun();   // a run counts one CELL's tags only
         expectedFirstId = cellFirstTagId;
         LLResult result = limelight.getLatestResult();
-        if (result == null) { status = "no result from the Limelight"; return; }
-        if (result.getTimestamp() == lastFrameTimestamp) return;   // same frame as last loop
+        if (result == null) { skipFrame("no result from the Limelight"); return; }
+        if (result.getTimestamp() == lastFrameTimestamp) return;   // same frame as last loop: no new frame, so the run goes on
         lastFrameTimestamp = result.getTimestamp();
 
         // Use the tag list directly (not isValid()): we filter by tag ID ourselves below.
         List<LLResultTypes.FiducialResult> all = result.getFiducialResults();
         idsSeen = describeIds(all);
-        if (all == null || all.isEmpty()) { status = "no AprilTags in this frame"; tagsSeen = 0; return; }
+        if (all == null || all.isEmpty()) { tagsSeen = 0; skipFrame("no AprilTags in this frame"); return; }
 
         double ageMs = Math.max(0, result.getStaleness()) + result.getCaptureLatency() + result.getTargetingLatency();
-        if (ageMs > MAX_FRAME_AGE_MS) { status = "frame too old"; return; }
-        if (Math.abs(Math.toDegrees(turretVelRadS)) > MAX_TURRET_SPEED_DEG_S) { status = "waiting: turret moving"; return; }
-        if (Math.abs(turnRateDegS) > MAX_ROBOT_TURN_DEG_S) { status = "waiting: robot turning"; return; }
+        if (ageMs > MAX_FRAME_AGE_MS) { skipFrame("frame too old"); return; }
+        if (Math.abs(Math.toDegrees(turretVelRadS)) > MAX_TURRET_SPEED_DEG_S) { skipFrame("waiting: turret moving"); return; }
+        if (Math.abs(turnRateDegS) > MAX_ROBOT_TURN_DEG_S) { skipFrame("waiting: robot turning"); return; }
 
         // Only the up CELL's tags.
         List<LLResultTypes.FiducialResult> tags = new ArrayList<>();
@@ -128,7 +129,7 @@ public class Vision {
         }
         tagsSeen = tags.size();
         if (!tags.isEmpty()) lastTagTxDeg = (CAMERA_UPSIDE_DOWN ? -1.0 : 1.0) * tags.get(0).getTargetXDegreesNoCrosshair();
-        if (tags.size() < MIN_TAGS) { status = "up CELL: " + tags.size() + " of " + MIN_TAGS + " tags in view"; return; }
+        if (tags.size() < MIN_TAGS) { skipFrame("up CELL: " + tags.size() + " of " + MIN_TAGS + " tags in view"); return; }
 
         // Where the shooter points on the field, and where the camera sits.
         double shotHeading = headingRad + turretAngleRad + ShooterCalculator.TURRET_ZERO_OFFSET_RAD;
@@ -151,10 +152,7 @@ public class Vision {
             rejected++;
             // A run of far readings that agree with each other is a real error, not noise: take it.
             double runMean = outlierRun > 0 ? outlierSumRad / outlierRun : reading;
-            if (outlierRun > 0 && Math.abs(Math.toDegrees(reading - runMean)) > REACQUIRE_AGREE_DEG) {
-                outlierRun = 0;
-                outlierSumRad = 0.0;
-            }
+            if (outlierRun > 0 && Math.abs(Math.toDegrees(reading - runMean)) > REACQUIRE_AGREE_DEG) clearOutlierRun();
             outlierRun++;
             outlierSumRad += reading;
             if (outlierRun < REACQUIRE_FRAMES) {
@@ -163,16 +161,14 @@ public class Vision {
                 return;
             }
             correctionRad = clampCorrection(outlierSumRad / outlierRun);
-            outlierRun = 0;
-            outlierSumRad = 0.0;
+            clearOutlierRun();
             reacquired++;
             used++;
             lastUsedS = now;
             status = "re-centered on " + REACQUIRE_FRAMES + " agreeing readings";
             return;
         }
-        outlierRun = 0;
-        outlierSumRad = 0.0;
+        clearOutlierRun();
 
         correctionRad += GAIN * (reading - correctionRad);
         correctionRad = clampCorrection(correctionRad);
@@ -180,6 +176,17 @@ public class Vision {
         lastUsedS = now;
         status = Math.abs(Math.toDegrees(correctionRad)) >= MAX_CORRECTION_DEG
                 ? "tracking, correction at MAX_CORRECTION_DEG (check turret zero / odometry)" : "tracking";
+    }
+
+    /** A frame we can't use breaks a run of agreeing outliers: re-centering needs REACQUIRE_FRAMES usable frames in a row. */
+    private void skipFrame(String why) {
+        status = why;
+        clearOutlierRun();
+    }
+
+    private void clearOutlierRun() {
+        outlierRun = 0;
+        outlierSumRad = 0.0;
     }
 
     private static double clampCorrection(double rad) {
@@ -197,8 +204,7 @@ public class Vision {
     public void reset() {
         correctionRad = 0.0;
         lastReadingDeg = Double.NaN;
-        outlierRun = 0;
-        outlierSumRad = 0.0;
+        clearOutlierRun();
         status = "reset";
     }
 
