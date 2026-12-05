@@ -26,7 +26,7 @@ import org.firstinspires.ftc.Maverick.Subsystems.Transfer.Transfer;
 
 import java.util.List;
 
-import TestCode.Rooster_OLD.pedro.Constants;
+import org.firstinspires.ftc.Maverick.pedro.Constants;
 
 /**
  * RED auto (Pedro frame), paths unchanged from the path editor:

@@ -14,7 +14,7 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
-import TestCode.Rooster_OLD.pedro.Constants;
+import org.firstinspires.ftc.Maverick.pedro.Constants;
 
 @Autonomous(name = "AutoPath", group = "Autonomous")
 public class RedAlliance_SimpleShoot extends LinearOpMode {

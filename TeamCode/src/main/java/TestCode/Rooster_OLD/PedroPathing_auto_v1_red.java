@@ -14,7 +14,7 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
-import TestCode.Rooster_OLD.pedro.Constants;
+import org.firstinspires.ftc.Maverick.pedro.Constants;
 @Disabled
 @Autonomous(name = "PedroPathing_auto_v1", group = "Autonomous")
 public class PedroPathing_auto_v1_red extends LinearOpMode {
