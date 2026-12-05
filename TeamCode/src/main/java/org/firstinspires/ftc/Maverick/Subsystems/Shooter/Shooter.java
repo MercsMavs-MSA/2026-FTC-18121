@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.Maverick.Subsystems.Shooter;
 
+import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -11,6 +12,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  *   true:  the shot map (ShooterCalculator.SHOT_TABLE), interpolated by distance to the HIVE.
  *   false: one of two constant speeds, CLOSE_RPM (default) or FAR_RPM. Back toggles between them (Robot.java).
  */
+@Config
 public class Shooter {
 
     public enum ShooterState {
@@ -171,6 +173,8 @@ public class Shooter {
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(azimuthAngle + turretBias),
                 calculatedShot.reachable ? "" : " (target outside turret travel)");
         telemetry.addData("Flywheel", "%.0f / %.0f rpm", flywheel.getRpm(), flywheel.getTargetRpm());
+        telemetry.addData("Flywheel Speed", flywheel.getRpm());
+        telemetry.addData("Flywheel Target", flywheel.getTargetRpm());
         telemetry.addData("At speed", readyToFire());
     }
 }

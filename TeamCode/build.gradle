@@ -26,5 +26,6 @@ android {
 
 dependencies {
     implementation project(':FtcRobotController')
-    //implementation "com.bylazar:fullpanels:1.0.20"
+    implementation "com.acmerobotics.dashboard:dashboard:0.4.16"
+    implementation "com.bylazar:fullpanels:1.0.20"
 }
