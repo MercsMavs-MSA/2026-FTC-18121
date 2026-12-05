@@ -193,7 +193,7 @@ public class Flywheel {
             power = 1.0;                  // slow: full power, recover as fast as the motor can
         } else if (error < -BANG_BAND_RPM) {
             power = 0.0;                  // fast: coast down, never brake
-        } else {
+        } else{
             power = targetRPM / FF_TOP_RPM * (FF_VOLTAGE / volts) + HOLD_KP * error;
         }
         power = Range.clip(power, 0.0, 1.0);
