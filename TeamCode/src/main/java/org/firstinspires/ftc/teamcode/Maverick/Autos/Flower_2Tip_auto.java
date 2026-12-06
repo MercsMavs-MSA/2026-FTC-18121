@@ -50,7 +50,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static boolean USE_FAR_RPM = false;
     public static boolean FLOWER_DOWN_IS_OPEN = false;   // flip if the flower moves the wrong way
 
-    private static final FieldConstants.Alliance ALLIANCE = FieldConstants.Alliance.RED;
+    // Picked in INIT: X = blue, B = red (same as TeleOp). Starts on whatever was last picked.
+    private FieldConstants.Alliance ALLIANCE = Robot.ALLIANCE;
 
     private Follower follower;
     private List<LynxModule> hubs;
@@ -62,17 +63,42 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(55.1767, 8.2058, 90);
-    private final Pose path1 = poseFactory.of(18.5411, 46.7025, 90);
-    private final Pose point2 = poseFactory.of(14.6321, 46.5972, 180);
-    private final Pose point3 = poseFactory.of(28.6094, 46.941, -178.5912);
-    private final Pose point4 = poseFactory.of(29.4968, 118.8584, -90.707);
-    private final Pose point5 = poseFactory.of(58.0776, 127.4289, 270);
-    private final Pose point6 = poseFactory.of(47.3612, 126.5736, 90);
-    private final Pose point7 = poseFactory.of(47.2702, 128.695, 90);
-    private final Pose point8 = poseFactory.of(52.5847, 122.3472, 90);
-    private final Pose point9 = poseFactory.of(51.6117, 102.3754, -92.7892);
-    private final Pose point10 = poseFactory.of(8.9417, 99.973, 0);
+    // RED poses (from Pedro). For BLUE they're mirrored in buildPoses() after INIT.
+    private static final double[][] RED_POSES = {
+            {55.1767, 8.2058, 90},          // start
+            {18.5411, 46.7025, 90},         // path1
+            {14.6321, 46.5972, 180},        // point2
+            {28.6094, 46.941, -178.5912},   // point3
+            {29.4968, 118.8584, -90.707},   // point4
+            {58.0776, 127.4289, 270},       // point5
+            {47.3612, 126.5736, 90},        // point6
+            {47.2702, 128.695, 90},         // point7
+            {52.5847, 122.3472, 90},        // point8
+            {51.6117, 102.3754, -92.7892},  // point9
+            {8.9417, 99.973, 0},            // point10
+    };
+
+    private Pose start, path1, point2, point3, point4, point5, point6, point7, point8, point9, point10;
+
+    /** RED uses the poses as-is; BLUE uses the field mirror (x, y, h) -> (144 - x, 144 - y, h + 180). */
+    private Pose allianceAware(double[] p) {
+        if (ALLIANCE == FieldConstants.Alliance.RED) return poseFactory.of(p[0], p[1], p[2]);
+        return poseFactory.of(2 * FieldConstants.FIELD_CENTER - p[0], 2 * FieldConstants.FIELD_CENTER - p[1], p[2] + 180.0);
+    }
+
+    private void buildPoses() {
+        start   = allianceAware(RED_POSES[0]);
+        path1   = allianceAware(RED_POSES[1]);
+        point2  = allianceAware(RED_POSES[2]);
+        point3  = allianceAware(RED_POSES[3]);
+        point4  = allianceAware(RED_POSES[4]);
+        point5  = allianceAware(RED_POSES[5]);
+        point6  = allianceAware(RED_POSES[6]);
+        point7  = allianceAware(RED_POSES[7]);
+        point8  = allianceAware(RED_POSES[8]);
+        point9  = allianceAware(RED_POSES[9]);
+        point10 = allianceAware(RED_POSES[10]);
+    }
 
     // Autonomous routine
     public Command autoRoutine() {
@@ -127,12 +153,27 @@ public class Flower_2Tip_auto extends LinearOpMode {
         if (Robot.USE_VISION) vision = new Vision(hardwareMap);
 
         follower = Constants.create(hardwareMap);
+
+        // ===== INIT: pick alliance (X = blue, B = red), same as TeleOp =====
+        while (opModeInInit()) {
+            if (gamepad1.xWasPressed()) ALLIANCE = FieldConstants.Alliance.BLUE;
+            if (gamepad1.bWasPressed()) ALLIANCE = FieldConstants.Alliance.RED;
+            Robot.ALLIANCE = ALLIANCE;   // TeleOp keeps the same alliance
+
+            buildPoses();
+            telemetry.addData("Alliance", "%s   (X = blue, B = red)", ALLIANCE);
+            telemetry.addData("Start pose", "(%.1f, %.1f, %.0f deg)",
+                    start.x(), start.y(), Math.toDegrees(start.heading()));
+            telemetry.addData("Status", "Ready - press START");
+            telemetry.update();
+        }
+        if (isStopRequested()) return;
+
+        buildPoses();
         follower.setPose(start);
         follower.update();
         drive.setPose(new Pose2D(DistanceUnit.INCH, start.x(), start.y(), AngleUnit.RADIANS, start.heading()));
         syncPose();
-
-        waitForStart();
 
         shooter.farShot = USE_FAR_RPM;
         shooter.getTurret().zeroAt(0.0);
@@ -155,6 +196,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
             intake.update();
             transfer.update();
 
+            telemetry.addData("Alliance", ALLIANCE);
             telemetry.addData("x", follower.pose().x());
             telemetry.addData("y", follower.pose().y());
             telemetry.addData("heading", follower.pose().heading());
