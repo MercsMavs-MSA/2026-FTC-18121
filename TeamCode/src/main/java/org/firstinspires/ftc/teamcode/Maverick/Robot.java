@@ -23,6 +23,7 @@ import java.util.List;
 
 /**
  * Controls: TWO_DRIVER picks the scheme.
+ * Both schemes: Circle (B) on either gamepad toggles the flower up / down.
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset heading,
@@ -127,6 +128,8 @@ public class Robot extends OpMode {
         shooter.getTurret().zeroAt(Turret.handoffAngleRad);
         intake.start();
         transfer.start();
+        gamepad1.bWasPressed();   // discard the INIT "B = red" press so it doesn't toggle the flower
+        gamepad2.bWasPressed();
         gamepad1.aWasPressed();   // discard the A press from connecting the gamepad (Start + A) so it doesn't reset heading
     }
 
@@ -143,6 +146,8 @@ public class Robot extends OpMode {
             if (follower != null) follower.setHeading(drive.getHeadingRad());
             if (vision != null) vision.reset();   // the old correction was for the old heading
         }
+        // Circle (B) on either gamepad toggles the flower
+        if (gamepad1.bWasPressed() || gamepad2.bWasPressed()) intake.toggleFlower();
         if (gamepad1.rightStickButtonWasPressed() && !AUTO_CELL) {
             setCell(hiveState == FieldConstants.HiveState.A ? FieldConstants.HiveState.B : FieldConstants.HiveState.A);
         }
