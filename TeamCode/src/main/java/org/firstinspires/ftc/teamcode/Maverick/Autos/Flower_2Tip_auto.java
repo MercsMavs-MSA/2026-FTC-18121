@@ -18,8 +18,8 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "Flower_2Tip_Auton", group = "Autonomous")
-public class Flower_2Tip_Auton extends LinearOpMode {
+@Autonomous(name = "Flower_2Tip_auto", group = "Autonomous")
+public class Flower_2Tip_auto extends LinearOpMode {
 
     private Follower follower;
 
@@ -27,12 +27,12 @@ public class Flower_2Tip_Auton extends LinearOpMode {
 
     private final Pose start = poseFactory.of(55.1767, 8.2058, 90);
     private final Pose path1 = poseFactory.of(18.5411, 46.7025, 90);
-    private final Pose point2 = poseFactory.of(8.046, 46.5972, 180);
-    private final Pose point3 = poseFactory.of(28.6094, 46.941, -179.0423);
+    private final Pose point2 = poseFactory.of(14.6321, 46.5972, 180);
+    private final Pose point3 = poseFactory.of(28.6094, 46.941, -178.5912);
     private final Pose point4 = poseFactory.of(29.4968, 118.8584, -90.707);
     private final Pose point5 = poseFactory.of(58.0776, 127.4289, 270);
     private final Pose point6 = poseFactory.of(47.3612, 126.5736, 90);
-    private final Pose point7 = poseFactory.of(47.0644, 132.6055, 90);
+    private final Pose point7 = poseFactory.of(47.2702, 128.695, 90);
     private final Pose point8 = poseFactory.of(52.5847, 122.3472, 90);
     private final Pose point9 = poseFactory.of(51.6117, 102.3754, -92.7892);
     private final Pose point10 = poseFactory.of(8.9417, 99.973, 0);
