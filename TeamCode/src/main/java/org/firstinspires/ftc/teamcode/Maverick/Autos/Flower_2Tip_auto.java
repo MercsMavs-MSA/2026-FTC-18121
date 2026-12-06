@@ -43,7 +43,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
     public static double REV_S = 1.0;      // flywheel spin-up before each volley
-    public static double SHOOT_S = 3.0;    // gate open + transfer on: all 4 balls
+    public static double SHOOT_S = 4.0;    // gate open + transfer on: all 4 balls
     public static double INTAKE_S = 3.0;   // intake time at the flower
 
     public static boolean USE_FAR_RPM = false;
@@ -103,6 +103,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public Command autoRoutine() {
         return sequential(
                 // ---- Preloads: rev, shoot 4 ----
+                instant(this::flowerDown),
                 revAndShoot(),
 
                 // ---- Path 1, flower down + intake, path 2, intake 3 s ----
