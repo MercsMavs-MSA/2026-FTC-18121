@@ -45,6 +45,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double REV_S = 1.0;      // flywheel spin-up before each volley
     public static double SHOOT_S = 4.0;    // gate open + transfer on: all 4 balls
     public static double INTAKE_S = 3.0;   // intake time at the flower
+    public static double FLOWER_CLEAR_S = 1.0;   // before every volley: flower down, wait this long, then aim / shoot
 
     public static boolean USE_FAR_RPM = false;
     public static boolean FLOWER_DOWN_IS_OPEN = false;   // flip if the flower moves the wrong way
@@ -102,8 +103,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
-                // ---- Preloads: rev, shoot 4 ----
-                instant(this::flowerDown),
+                // ---- Preloads: flower down, wait, rev, shoot 4 ----
                 revAndShoot(),
 
                 // ---- Path 1, flower down + intake, path 2, intake 3 s ----
@@ -179,7 +179,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         shooter.getTurret().zeroAt(0.0);
         intake.start();
         transfer.start();
-        flowerUp();
+        flowerDown();   // flower starts behind the turret: get it out of the way before anything aims
 
         schedule(autoRoutine());
 
@@ -221,9 +221,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Mechanism actions =====
 
-    /** Rev the flywheel REV_S, then open the gate + run transfer/intake for SHOOT_S, then stop. */
+    /**
+     * Flower DOWN and wait FLOWER_CLEAR_S (so the turret can't hit it), then rev the flywheel REV_S,
+     * open the gate + run transfer/intake for SHOOT_S, then stop. Used for every volley.
+     */
     private Command revAndShoot() {
         return sequential(
+                instant(this::flowerDown),
+                waitMs(ms(FLOWER_CLEAR_S)),   // turret stays parked (shooter not started) until this is done
                 instant(shooter::startShooter),
                 waitMs(ms(REV_S)),
                 instant(this::feed),

@@ -8,6 +8,7 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.Gamepad;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
@@ -24,6 +25,8 @@ import java.util.List;
 /**
  * Controls: TWO_DRIVER picks the scheme.
  * Both schemes: Circle (B) on either gamepad toggles the flower up / down.
+ * Both schemes: holding RT, the controller vibrates once the flywheel is within 200 rpm of target,
+ *               until the feed button (A / Cross) is pressed.
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset heading,
@@ -194,6 +197,7 @@ public class Robot extends OpMode {
             shooter.setAimCorrection(0.0);
         }
         shooter.update();
+        updateReadyRumble();
         intake.update();
         transfer.update();
 
@@ -213,6 +217,41 @@ public class Robot extends OpMode {
     }
 
     private String controlStatus = "";
+
+    // ===== READY RUMBLE =====
+    // While RT (rev up) is held, once the flywheel is within READY_RUMBLE_RPM of its target the controller
+    // holding RT vibrates until the feed button (A / Cross) is pressed. It won't buzz again until RT is
+    // released and pressed again, so it doesn't go off between shots.
+    public static double READY_RUMBLE_RPM = 200.0;
+    private boolean rumbleDone = false;   // fed (or rumbled and fed) during this RT hold
+    private boolean rumbling1 = false, rumbling2 = false;
+
+    private void updateReadyRumble() {
+        boolean rt1 = gamepad1.right_trigger > 0.5;
+        boolean rt2 = TWO_DRIVER && gamepad2.right_trigger > 0.5;
+        boolean feed = gamepad1.a || (TWO_DRIVER && gamepad2.a);
+
+        if (!rt1 && !rt2) rumbleDone = false;   // RT released: re-arm for the next rev up
+        if (feed) rumbleDone = true;
+
+        double target = shooter.getFlywheel().getTargetRpm();
+        boolean nearSpeed = target > 0
+                && Math.abs(target - shooter.getFlywheel().getRpm()) <= READY_RUMBLE_RPM;
+        // once it has started, keep rumbling until feed (even if the rpm wobbles out of the band)
+        boolean want1 = rt1 && !rumbleDone && (nearSpeed || rumbling1);
+        boolean want2 = rt2 && !rumbleDone && (nearSpeed || rumbling2);
+
+        if (want1 != rumbling1) {
+            if (want1) gamepad1.rumble(1.0, 1.0, Gamepad.RUMBLE_DURATION_CONTINUOUS);
+            else gamepad1.stopRumble();
+            rumbling1 = want1;
+        }
+        if (want2 != rumbling2) {
+            if (want2) gamepad2.rumble(1.0, 1.0, Gamepad.RUMBLE_DURATION_CONTINUOUS);
+            else gamepad2.stopRumble();
+            rumbling2 = want2;
+        }
+    }
 
     /** Driver + operator scheme (with single-gamepad fallback). Returns true while shooting. */
     private boolean twoDriverControls() {
