@@ -21,7 +21,7 @@ public class Intake {
     public static double REVERSE_POWER = 1.0;
 
     public static double FLOWER_OPEN_POSITION = 0.3375;
-    public static double FLOWER_CLOSED_POSITION = 0.6;
+    public static double FLOWER_CLOSED_POSITION = 0.65;
 
     private final DcMotor intake;
     private final Servo flowerServo;
