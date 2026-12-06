@@ -50,6 +50,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double UNJAM_S = 0.0;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     public static double SHOOT_S = 3.5;    // gate open + transfer on: all 4 balls
+    public static double PRELOAD_SHOOT_S = 4.5;   // first volley only: it was leaving the 4th preload behind
     public static double INTAKE_S = 2.2;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
@@ -92,7 +93,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
             {29.4968, 118.8584, -90.707},   // point4
             {58.9008, 123.7241, 270},       // point5
             {47.2411, 122.0456, 90},        // point6
-            {47.2702, 128.695, 90},         // point7
+            {47.2702, 130.7, 90},           // point7 (2 in closer to the top flower than Pedro's 128.695)
             {52.5847, 122.3472, 90},        // point8
             {51.6117, 102.3754, -92.7892},  // point9
             {8.9417, 99.973, 0},            // point10
@@ -125,8 +126,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
         return sequential(
                 // (This routine isn't scheduled until the flower has had FLOWER_CLEAR_S: see runOpMode.)
 
-                // ---- Preloads: rev until within READY_RPM, shoot 4 ----
-                revAndShoot(),
+                // ---- Preloads: rev until within READY_RPM, shoot 4 (longer feed: it was leaving 1) ----
+                revAndShoot(PRELOAD_SHOOT_S),
 
                 // ---- Path 1, intake on, path 2, intake INTAKE_S at the flower ----
                 followOrTimeout(path1()),
@@ -336,6 +337,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
      * If the flywheel was already spun up while driving, step 2 is ~instant.
      */
     private Command revAndShoot() {
+        return revAndShoot(SHOOT_S);
+    }
+
+    private Command revAndShoot(double shootSeconds) {
         return sequential(
                 instant(() -> {
                     shooter.startShooter();
@@ -354,7 +359,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     feed();
                     volleyStep = flywheelReady() ? "SHOOTING" : "SHOOTING (rev timed out)";
                 }),
-                waitMs(ms(SHOOT_S)),
+                waitMs(ms(shootSeconds)),
                 instant(() -> {
                     ballPathOff();
                     shooter.idleShooter();
