@@ -45,11 +45,11 @@ import java.util.List;
 public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
-    public static double READY_RPM = 200.0;   // start feeding once the flywheel is within this of the shot rpm
+    public static double READY_RPM = 150.0;   // start feeding once the flywheel is within this of the shot rpm
     public static double REV_MAX_S = 3.0;     // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.0;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 3.0;    // gate open + transfer on: all 4 balls
+    public static double SHOOT_S = 3.333333333333;    // gate open + transfer on: all 4 balls
     public static double INTAKE_S = 2.2;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
