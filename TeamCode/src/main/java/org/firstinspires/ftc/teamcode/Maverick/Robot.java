@@ -151,8 +151,8 @@ public class Robot extends OpMode {
         // intake / transfer / shooter; returns true while shooting
         boolean shooting = TWO_DRIVER ? twoDriverControls() : oneDriverControls();
 
-        // Position Hold using PedroPathing while Triangle (Y) is held on either gamepad
-        boolean holdRequested = gamepad1.y || gamepad2.y;
+        // Position Hold using PedroPathing while Square (X) is held on either gamepad
+        boolean holdRequested = gamepad1.x || gamepad2.x;
         if (holdRequested) {
             if (!holdingPosition) {
                 holdingPosition = true;
