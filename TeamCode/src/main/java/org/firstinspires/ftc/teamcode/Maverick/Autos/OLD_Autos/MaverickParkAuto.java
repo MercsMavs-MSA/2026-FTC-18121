@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Maverick.Autos.HardCodedAutos;
+package org.firstinspires.ftc.teamcode.Maverick.Autos.OLD_Autos;
 
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
