@@ -11,7 +11,7 @@ import com.pedropathing.ivy.Scheduler;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.*;
 import static com.pedropathing.ivy.groups.Groups.sequential;
-import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+import com.pedropathing.ivy.CommandBuilder;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -50,6 +50,13 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double INTAKE_S = 3.0;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
+    // ===== Stuck-path timeout =====
+    // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
+    // seconds while following a path, that path is ended and the routine moves on to the next step.
+    public static double PATH_STUCK_S = 3.0;
+    public static double STUCK_MOVE_IN = 1.0;
+    public static double STUCK_TURN_DEG = 5.0;
+
     public static boolean USE_FAR_RPM = false;
     public static boolean FLOWER_DOWN_IS_OPEN = false;   // flip if the flower moves the wrong way
 
@@ -71,12 +78,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private static final double[][] RED_POSES = {
             {55.1767, 8.2058, 180},         // start (robot placed facing left)
             {18.5411, 46.7025, 180},         // path1
-            {12.1838, 47.0089, 180},        // point2
-            {28.6094, 46.941, 179.7632},    // point3
+            {13.4187, 47.0089, 180},        // point2
+            {28.6094, 46.941, 179.7439},    // point3
             {29.4968, 118.8584, -90.707},   // point4
             {58.9008, 123.7241, 270},       // point5
             {47.2411, 122.0456, 90},        // point6
-            {46.8585, 129.5182, 90},        // point7
+            {47.2702, 128.695, 90},         // point7
             {52.5847, 122.3472, 90},        // point8
             {51.6117, 102.3754, -92.7892},  // point9
             {8.9417, 99.973, 0},            // point10
@@ -113,32 +120,32 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 revAndShoot(),
 
                 // ---- Path 1, intake, path 2, intake 3 s ----6
-                follow(follower, path1()),
+                followOrTimeout(path1()),
                 instant(this::startIntaking),
-                follow(follower, path2()),
+                followOrTimeout(path2()),
                 waitMs(ms(INTAKE_S)),
                 instant(this::ballPathOff),
 
                 // ---- Paths 3-5, rev, shoot 4 ----
-                follow(follower, path3()),
-                follow(follower, path4()),
-                follow(follower, path5()),
+                followOrTimeout(path3()),
+                followOrTimeout(path4()),
+                followOrTimeout(path5()),
                 revAndShoot(),
 
                 // ---- Move back, intake 3 s ----
                 instant(this::startIntaking),
-                follow(follower, path6()),
+                followOrTimeout(path6()),
                 waitMs(ms(INTAKE_S)),
                 instant(this::ballPathOff),
 
                 // ---- Paths 7-8, rev, shoot 4 ----
-                follow(follower, path7()),
-                follow(follower, path8()),
+                followOrTimeout(path7()),
+                followOrTimeout(path8()),
                 revAndShoot(),
 
                 // ---- Park ----
-                follow(follower, path9()),
-                follow(follower, path10())
+                followOrTimeout(path9()),
+                followOrTimeout(path10())
         );
     }
 
@@ -208,6 +215,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
             transfer.update();
 
             telemetry.addData("Alliance", ALLIANCE);
+            telemetry.addData("Path timeouts", "%d%s", pathTimeouts,
+                    lastTimedOutPath.isEmpty() ? "" : "  (last: " + lastTimedOutPath + ")");
             telemetry.addData("Flower", "UP = %s (servo %.3f)%s",
                     !FLOWER_DOWN_IS_OPEN ? "OPEN" : "CLOSED",
                     !FLOWER_DOWN_IS_OPEN ? Intake.FLOWER_OPEN_POSITION : Intake.FLOWER_CLOSED_POSITION,
@@ -233,6 +242,60 @@ public class Flower_2Tip_auto extends LinearOpMode {
         intake.stop();
         transfer.stop();
         if (vision != null) vision.stop();
+    }
+
+    // ===== Path following with a stuck timeout =====
+
+    private final ElapsedTime stuckTimer = new ElapsedTime();
+    private double refX, refY, refHeading;
+    private int pathTimeouts = 0;
+    private String lastTimedOutPath = "";
+    private int pathCounter = 0;
+
+    /**
+     * Same as Pedro's follow(follower, path), but if the robot stops making progress (moves less than
+     * STUCK_MOVE_IN and turns less than STUCK_TURN_DEG) for PATH_STUCK_S, the path counts as done.
+     */
+    private CommandBuilder followOrTimeout(Path path) {
+        final int number = ++pathCounter;
+        return new CommandBuilder()
+                .setStart(() -> {
+                    follower.follow(path);
+                    resetStuck();
+                })
+                .setExecute(() -> {
+                    double dx = follower.pose().x() - refX;
+                    double dy = follower.pose().y() - refY;
+                    double dh = Math.abs(AngleUtil.wrap(follower.pose().heading() - refHeading));
+                    if (Math.hypot(dx, dy) > STUCK_MOVE_IN || dh > Math.toRadians(STUCK_TURN_DEG)) {
+                        resetStuck();   // still making progress
+                    }
+                })
+                .setDone(() -> {
+                    if (follower.atParametricEnd()) return true;
+                    if (stuckTimer.seconds() >= PATH_STUCK_S) {
+                        pathTimeouts++;
+                        lastTimedOutPath = "path " + number;
+                        return true;
+                    }
+                    return false;
+                });
+    }
+
+    private void resetStuck() {
+        refX = follower.pose().x();
+        refY = follower.pose().y();
+        refHeading = follower.pose().heading();
+        stuckTimer.reset();
+    }
+
+    /** Angle helper: wrap to (-PI, PI]. */
+    private static final class AngleUtil {
+        static double wrap(double a) {
+            while (a > Math.PI) a -= 2 * Math.PI;
+            while (a <= -Math.PI) a += 2 * Math.PI;
+            return a;
+        }
     }
 
     // ===== Mechanism actions =====
