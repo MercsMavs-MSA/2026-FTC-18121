@@ -64,7 +64,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // RED poses (from Pedro). For BLUE, they're mirrored in buildPoses() after INIT.
     private static final double[][] RED_POSES = {
-            {55.1767, 8.2058, 90},          // start
+            {55.1767, 8.2058, 180},         // start (robot placed facing left)
             {18.5411, 46.7025, 180},         // path1
             {14.6321, 46.5972, 180},        // point2
             {28.6094, 46.941, -178.5912},   // point3
