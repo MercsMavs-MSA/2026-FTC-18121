@@ -15,6 +15,7 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -33,7 +34,7 @@ import java.util.List;
 /**
  * The flower goes DOWN at START and stays down the whole auto. The shooter / turret is not updated at
  * all until the flower has had FLOWER_CLEAR_S to come down, so nothing can aim into it.
- * Start:      flower down, wait 1 s, rev 1 s, shoot 4 preloads.
+ * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev 1 s, shoot 4 preloads.
  * Path 1, intake on, path 2, intake 3 s, intake off.
  * Paths 3-5, rev 1 s, shoot 4.
  * Intake on, path 6 (move back), intake 3 s, intake off.
@@ -44,10 +45,10 @@ import java.util.List;
 public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
-    public static double REV_S = 1.0;      // flywheel spin-up before each volley
+    public static double REV_S = 2.5;      // flywheel spin-up before each volley
     public static double SHOOT_S = 3.0;    // gate open + transfer on: all 4 balls
     public static double INTAKE_S = 3.0;   // intake time at the flower
-    public static double FLOWER_CLEAR_S = 0.3;   // at START: flower down, wait this long before the turret may move
+    public static double FLOWER_CLEAR_S = 2.0;   // at START: move flower, wait this long before ANYTHING else runs
 
     public static boolean USE_FAR_RPM = false;
     public static boolean FLOWER_DOWN_IS_OPEN = false;   // flip if the flower moves the wrong way
@@ -106,14 +107,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
-                // ---- Flower is already going down (set at START). Wait, then let the turret run ----
-                waitMs(ms(FLOWER_CLEAR_S)),
-                instant(() -> flowerClear = true),
+                // (This routine isn't scheduled until the flower has had FLOWER_CLEAR_S: see runOpMode.)
 
                 // ---- Preloads: rev, shoot 4 ----
                 revAndShoot(),
 
-                // ---- Path 1, intake, path 2, intake 3 s ----
+                // ---- Path 1, intake, path 2, intake 3 s ----6
                 follow(follower, path1()),
                 instant(this::startIntaking),
                 follow(follower, path2()),
@@ -142,6 +141,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 follow(follower, path10())
         );
     }
+
+
 
     @Override
     public void runOpMode() {
@@ -182,12 +183,19 @@ public class Flower_2Tip_auto extends LinearOpMode {
         shooter.getTurret().zeroAt(0.0);
         intake.start();
         transfer.start();
-        flowerDown();   // flower starts behind the turret: get it out of the way before anything aims
+        flowerUp();   // lift flower servo arm first so it moves out of the way before turret aims
 
-        schedule(autoRoutine());
+        // Nothing else runs until the flower is in position: no driving, no aiming, no flywheel.
+        // The routine is only scheduled once this timer passes FLOWER_CLEAR_S.
+        ElapsedTime flowerTimer = new ElapsedTime();
 
         while (opModeIsActive()) {
             for (LynxModule hub : hubs) hub.clearBulkCache();
+
+            if (!flowerClear && flowerTimer.seconds() >= FLOWER_CLEAR_S) {
+                flowerClear = true;
+                schedule(autoRoutine());
+            }
 
             follower.update();
             syncPose();
@@ -195,15 +203,16 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
             Scheduler.execute();
 
-            intake.update();   // flower first, every loop: it was set DOWN at START and is never raised
-            if (flowerClear) shooter.update();   // turret + flywheel do nothing until the flower is down
+            intake.update();   // flower updated every loop
+            if (flowerClear) shooter.update();   // turret + flywheel do nothing until flower has lifted
             transfer.update();
 
             telemetry.addData("Alliance", ALLIANCE);
-            telemetry.addData("Flower", "DOWN = %s (servo %.3f)%s",
-                    FLOWER_DOWN_IS_OPEN ? "OPEN" : "CLOSED",
-                    FLOWER_DOWN_IS_OPEN ? Intake.FLOWER_OPEN_POSITION : Intake.FLOWER_CLOSED_POSITION,
-                    flowerClear ? "" : "  - waiting, turret locked");
+            telemetry.addData("Flower", "UP = %s (servo %.3f)%s",
+                    !FLOWER_DOWN_IS_OPEN ? "OPEN" : "CLOSED",
+                    !FLOWER_DOWN_IS_OPEN ? Intake.FLOWER_OPEN_POSITION : Intake.FLOWER_CLOSED_POSITION,
+                    flowerClear ? "" : String.format("  - WAITING %.1f / %.1f s, everything locked",
+                            flowerTimer.seconds(), FLOWER_CLEAR_S));
             telemetry.addData("x", follower.pose().x());
             telemetry.addData("y", follower.pose().y());
             telemetry.addData("heading", follower.pose().heading());
@@ -257,6 +266,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     private void flowerDown() {
         intake.setFlowerOpen(FLOWER_DOWN_IS_OPEN);
+    }
+
+    private void flowerUp() {
+        intake.setFlowerOpen(!FLOWER_DOWN_IS_OPEN);
     }
 
 
