@@ -31,11 +31,13 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 import java.util.List;
 
 /**
- * Start:      rev 1 s, shoot 4 preloads (3 s).
- * Path 1, then flower DOWN + intake on, path 2, intake 3 s, flower UP, intake off.
- * Paths 3-5 (flower up), rev 1 s, shoot 4 (3 s).
- * Flower DOWN + intake on, path 6 (move back), intake 3 s, flower UP, intake off.
- * Paths 7-8, rev 1 s, shoot 4 (3 s).
+ * The flower goes DOWN at START and stays down the whole auto. The shooter / turret is not updated at
+ * all until the flower has had FLOWER_CLEAR_S to come down, so nothing can aim into it.
+ * Start:      flower down, wait 1 s, rev 1 s, shoot 4 preloads.
+ * Path 1, intake on, path 2, intake 3 s, intake off.
+ * Paths 3-5, rev 1 s, shoot 4.
+ * Intake on, path 6 (move back), intake 3 s, intake off.
+ * Paths 7-8, rev 1 s, shoot 4.
  * Paths 9-10: park.
  */
 @Autonomous(name = "Flower_2Tip_auto", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
@@ -43,9 +45,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
     public static double REV_S = 1.0;      // flywheel spin-up before each volley
-    public static double SHOOT_S = 4.0;    // gate open + transfer on: all 4 balls
+    public static double SHOOT_S = 3.0;    // gate open + transfer on: all 4 balls
     public static double INTAKE_S = 3.0;   // intake time at the flower
-    public static double FLOWER_CLEAR_S = 1.0;   // before every volley: flower down, wait this long, then aim / shoot
+    public static double FLOWER_CLEAR_S = 0.3;   // at START: flower down, wait this long before the turret may move
 
     public static boolean USE_FAR_RPM = false;
     public static boolean FLOWER_DOWN_IS_OPEN = false;   // flip if the flower moves the wrong way
@@ -60,6 +62,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private Transfer transfer;
     private Shooter shooter;
     private Vision vision;
+    private boolean flowerClear = false;   // true once the flower has had FLOWER_CLEAR_S to come down
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
@@ -103,30 +106,30 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Autonomous routine
     public Command autoRoutine() {
         return sequential(
-                // ---- Preloads: flower down, wait, rev, shoot 4 ----
+                // ---- Flower is already going down (set at START). Wait, then let the turret run ----
+                waitMs(ms(FLOWER_CLEAR_S)),
+                instant(() -> flowerClear = true),
+
+                // ---- Preloads: rev, shoot 4 ----
                 revAndShoot(),
 
-                // ---- Path 1, flower down + intake, path 2, intake 3 s ----
+                // ---- Path 1, intake, path 2, intake 3 s ----
                 follow(follower, path1()),
-                instant(this::flowerDown),
                 instant(this::startIntaking),
                 follow(follower, path2()),
                 waitMs(ms(INTAKE_S)),
-                instant(this::flowerUp),
                 instant(this::ballPathOff),
 
-                // ---- Paths 3-5 with flower up, rev, shoot 4 ----
+                // ---- Paths 3-5, rev, shoot 4 ----
                 follow(follower, path3()),
                 follow(follower, path4()),
                 follow(follower, path5()),
                 revAndShoot(),
 
-                // ---- Move back with flower down, intake 3 s ----
-                instant(this::flowerDown),
+                // ---- Move back, intake 3 s ----
                 instant(this::startIntaking),
                 follow(follower, path6()),
                 waitMs(ms(INTAKE_S)),
-                instant(this::flowerUp),
                 instant(this::ballPathOff),
 
                 // ---- Paths 7-8, rev, shoot 4 ----
@@ -192,11 +195,15 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
             Scheduler.execute();
 
-            shooter.update();
-            intake.update();
+            intake.update();   // flower first, every loop: it was set DOWN at START and is never raised
+            if (flowerClear) shooter.update();   // turret + flywheel do nothing until the flower is down
             transfer.update();
 
             telemetry.addData("Alliance", ALLIANCE);
+            telemetry.addData("Flower", "DOWN = %s (servo %.3f)%s",
+                    FLOWER_DOWN_IS_OPEN ? "OPEN" : "CLOSED",
+                    FLOWER_DOWN_IS_OPEN ? Intake.FLOWER_OPEN_POSITION : Intake.FLOWER_CLOSED_POSITION,
+                    flowerClear ? "" : "  - waiting, turret locked");
             telemetry.addData("x", follower.pose().x());
             telemetry.addData("y", follower.pose().y());
             telemetry.addData("heading", follower.pose().heading());
@@ -205,7 +212,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
                 telemetry.addData("Path number", follower.pathIndex());
             }
-            shooter.addTelemetry(telemetry);
+            if (flowerClear) shooter.addTelemetry(telemetry);
             intake.addTelemetry(telemetry);
             transfer.addTelemetry(telemetry);
             telemetry.update();
@@ -221,14 +228,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Mechanism actions =====
 
-    /**
-     * Flower DOWN and wait FLOWER_CLEAR_S (so the turret can't hit it), then rev the flywheel REV_S,
-     * open the gate + run transfer/intake for SHOOT_S, then stop. Used for every volley.
-     */
+    /** Rev the flywheel REV_S, open the gate + run transfer/intake for SHOOT_S, then stop. */
     private Command revAndShoot() {
         return sequential(
-                instant(this::flowerDown),
-                waitMs(ms(FLOWER_CLEAR_S)),   // turret stays parked (shooter not started) until this is done
                 instant(shooter::startShooter),
                 waitMs(ms(REV_S)),
                 instant(this::feed),
@@ -257,9 +259,6 @@ public class Flower_2Tip_auto extends LinearOpMode {
         intake.setFlowerOpen(FLOWER_DOWN_IS_OPEN);
     }
 
-    private void flowerUp() {
-        intake.setFlowerOpen(!FLOWER_DOWN_IS_OPEN);
-    }
 
     private static long ms(double seconds) {
         return Math.round(seconds * 1000.0);

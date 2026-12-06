@@ -162,6 +162,10 @@ public class Shooter {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Shooter State", shooterState);
+        if (calculatedShot == null) {   // update() hasn't run yet: no shot solution to show
+            telemetry.addData("Shot", "not calculated yet");
+            return;
+        }
         if (USE_SHOT_MAP) {
             telemetry.addData("Shot speed", "MAP  %.0f rpm at %.0f in%s", shotRpm(), calculatedShot.distanceIn,
                     calculatedShot.inTableRange ? "" : "  (outside shot map: end row's speed)");
