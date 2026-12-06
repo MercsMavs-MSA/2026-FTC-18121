@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.Maverick.Autos;
 
-import static com.pedropathing.api.Paths.*;
 import com.pedropathing.api.Paths;
 
 import com.pedropathing.api.PoseFactory;
@@ -63,7 +62,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    // RED poses (from Pedro). For BLUE they're mirrored in buildPoses() after INIT.
+    // RED poses (from Pedro). For BLUE, they're mirrored in buildPoses() after INIT.
     private static final double[][] RED_POSES = {
             {55.1767, 8.2058, 90},          // start
             {18.5411, 46.7025, 90},         // path1
