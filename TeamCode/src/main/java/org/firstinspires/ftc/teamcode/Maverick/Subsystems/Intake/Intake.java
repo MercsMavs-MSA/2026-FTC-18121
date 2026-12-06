@@ -4,8 +4,11 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
+import com.acmerobotics.dashboard.config.Config;
+
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
+@Config   // FLOWER_OPEN_POSITION / FLOWER_CLOSED_POSITION can be changed live from FTC Dashboard
 public class Intake {
 
     public enum State {
@@ -17,8 +20,8 @@ public class Intake {
     public static double INTAKE_MAX_POWER = -1.0;
     public static double REVERSE_POWER = 1.0;
 
-    public static double FLOWER_OPEN_POSITION = 0.8;    // same as the old Rooster code
-    public static double FLOWER_CLOSED_POSITION = 0.2;
+    public static double FLOWER_OPEN_POSITION = 0.3375;
+    public static double FLOWER_CLOSED_POSITION = 0.6;
 
     private final DcMotor intake;
     private final Servo flowerServo;
@@ -98,6 +101,7 @@ public class Intake {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Intake", state);
-        telemetry.addData("Flower", flowerOpen ? "OPEN" : "CLOSED");
+        telemetry.addData("Flower", "%s (servo %.2f)", flowerOpen ? "OPEN" : "CLOSED",
+                flowerOpen ? FLOWER_OPEN_POSITION : FLOWER_CLOSED_POSITION);
     }
 }
