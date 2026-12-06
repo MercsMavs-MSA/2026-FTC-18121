@@ -35,25 +35,33 @@ import java.util.List;
  * The flower goes DOWN at START and stays down the whole auto. The shooter / turret is not updated at
  * all until the flower has had FLOWER_CLEAR_S to come down, so nothing can aim into it.
  * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev 1 s, shoot 4 preloads.
- * Path 1, intake on, path 2, intake 3 s, intake off.
- * Paths 3-5, rev 1 s, shoot 4.
- * Intake on, path 6 (move back), intake 3 s, intake off.
- * Paths 7-8, rev 1 s, shoot 4.
- * Paths 9-10: park.
+ * Path 1, intake on, path 2, intake INTAKE_S (intake stays on).
+ * Paths 3-5 (flywheel spins up on path 5), shoot 4.
+ * Path 6, intake on, path 7, intake INTAKE_S (intake stays on).
+ * Path 8 (flywheel spins up on the way), shoot 4.
+ * Paths 9-10: park. At PARK_AT_S, anything still running is dropped and it parks directly.
  */
 @Autonomous(name = "Flower_2Tip_auto", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
 public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
-    public static double REV_S = 2.0;      // flywheel spin-up before each volley
-    public static double SHOOT_S = 3.0;    // gate open + transfer on: all 4 balls
-    public static double INTAKE_S = 3.0;   // intake time at the flower
+    public static double READY_RPM = 200.0;   // start feeding once the flywheel is within this of the shot rpm
+    public static double REV_MAX_S = 3.0;     // safety: feed anyway after this long, so it can never hang
+    public static double UNJAM_S = 0.2;       // transfer runs backwards this long before feeding, to take the
+                                              // balls' pressure off the gate so it can open
+    public static double SHOOT_S = 3;    // gate open + transfer on: all 4 balls
+    public static double INTAKE_S = 2.2;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
+
+    // ===== Park safety =====
+    // At this many seconds after START, whatever is still running is dropped and the robot drives
+    // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
+    public static double PARK_AT_S = 26.5;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 3.0;
+    public static double PATH_STUCK_S = 1.0;
     public static double STUCK_MOVE_IN = 1.0;
     public static double STUCK_TURN_DEG = 5.0;
 
@@ -70,6 +78,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private Transfer transfer;
     private Shooter shooter;
     private Vision vision;
+    private boolean parking = false;       // true once parking has started (normally or by PARK_AT_S)
     private boolean flowerClear = false;   // true once the flower has had FLOWER_CLEAR_S to come down
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
@@ -78,8 +87,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private static final double[][] RED_POSES = {
             {55.1767, 8.2058, 180},         // start (robot placed facing left)
             {18.5411, 46.7025, 180},         // path1
-            {13.4187, 47.0089, 180},        // point2
-            {28.6094, 46.941, 179.7439},    // point3
+            {13.007, 47.2147, 180},         // point2
+            {28.6094, 46.941, 178.995},     // point3
             {29.4968, 118.8584, -90.707},   // point4
             {58.9008, 123.7241, 270},       // point5
             {47.2411, 122.0456, 90},        // point6
@@ -116,34 +125,39 @@ public class Flower_2Tip_auto extends LinearOpMode {
         return sequential(
                 // (This routine isn't scheduled until the flower has had FLOWER_CLEAR_S: see runOpMode.)
 
-                // ---- Preloads: rev, shoot 4 ----
+                // ---- Preloads: rev until within READY_RPM, shoot 4 ----
                 revAndShoot(),
 
-                // ---- Path 1, intake, path 2, intake 3 s ----6
+                // ---- Path 1, intake on, path 2, intake INTAKE_S at the flower ----
                 followOrTimeout(path1()),
                 instant(this::startIntaking),
                 followOrTimeout(path2()),
                 waitMs(ms(INTAKE_S)),
-                instant(this::ballPathOff),
+                // intake roller stays on while driving so a half-in 4th ball still gets pulled in,
+                // but the transfer stops so the balls don't jam against the gate
+                instant(this::holdBalls),
 
-                // ---- Paths 3-5, rev, shoot 4 ----
+                // ---- Paths 3-5; flywheel spins up during path 5, so it's ready on arrival ----
                 followOrTimeout(path3()),
                 followOrTimeout(path4()),
+                instant(shooter::startShooter),
                 followOrTimeout(path5()),
                 revAndShoot(),
 
-                // ---- Move back, intake 3 s ----
-                instant(this::startIntaking),
+                // ---- Path 6 (move back), intake on, path 7, intake INTAKE_S at the end of path 7 ----
                 followOrTimeout(path6()),
-                waitMs(ms(INTAKE_S)),
-                instant(this::ballPathOff),
-
-                // ---- Paths 7-8, rev, shoot 4 ----
+                instant(this::startIntaking),
                 followOrTimeout(path7()),
+                waitMs(ms(INTAKE_S)),
+                instant(this::holdBalls),   // same as above
+
+                // ---- Path 8 with the flywheel spinning up, shoot 4 ----
+                instant(shooter::startShooter),
                 followOrTimeout(path8()),
                 revAndShoot(),
 
                 // ---- Park ----
+                instant(() -> parking = true),
                 followOrTimeout(path9()),
                 followOrTimeout(path10())
         );
@@ -199,6 +213,15 @@ public class Flower_2Tip_auto extends LinearOpMode {
         while (opModeIsActive()) {
             for (LynxModule hub : hubs) hub.clearBulkCache();
 
+            // Running out of time: drop whatever is running and drive straight to the park spot.
+            if (!parking && flowerTimer.seconds() >= PARK_AT_S) {
+                parking = true;
+                Scheduler.reset();
+                ballPathOff();
+                shooter.idleShooter();
+                schedule(followOrTimeout(Paths.line(follower.pose(), point10).constant(point10)));
+            }
+
             if (!flowerClear && flowerTimer.seconds() >= FLOWER_CLEAR_S) {
                 flowerClear = true;
                 schedule(autoRoutine());
@@ -215,6 +238,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
             transfer.update();
 
             telemetry.addData("Alliance", ALLIANCE);
+            telemetry.addData("Volley", "%s   flywheel %.0f / shot %.0f rpm", volleyStep,
+                    shooter.getFlywheel().getRpm(), shooter.shotRpm() + shooter.flywheelBias);
             telemetry.addData("Path timeouts", "%d%s", pathTimeouts,
                     lastTimedOutPath.isEmpty() ? "" : "  (last: " + lastTimedOutPath + ")");
             telemetry.addData("Flower", "UP = %s (servo %.3f)%s",
@@ -300,16 +325,58 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Mechanism actions =====
 
-    /** Rev the flywheel REV_S, open the gate + run transfer/intake for SHOOT_S, then stop. */
+    private final ElapsedTime revTimer = new ElapsedTime();
+    private String volleyStep = "-";
+
+    /**
+     * One volley:
+     *  1. Flywheel on. Transfer backwards UNJAM_S (intake off) so the balls stop pressing on the gate.
+     *  2. Wait until the flywheel is within READY_RPM of the shot rpm (REV_MAX_S at most).
+     *  3. Gate open + transfer/intake feed for SHOOT_S, then everything off.
+     * If the flywheel was already spun up while driving, step 2 is ~instant.
+     */
     private Command revAndShoot() {
         return sequential(
-                instant(shooter::startShooter),
-                waitMs(ms(REV_S)),
-                instant(this::feed),
+                instant(() -> {
+                    shooter.startShooter();
+                    intake.setState(Intake.State.OFF);
+                    transfer.setState(Transfer.State.REVERSING);
+                    revTimer.reset();
+                    volleyStep = "unjam + rev";
+                }),
+                waitMs(ms(UNJAM_S)),
+                instant(() -> {
+                    transfer.setState(Transfer.State.OFF);
+                    volleyStep = "rev: waiting for flywheel";
+                }),
+                waitUntil(() -> flywheelReady() || revTimer.seconds() >= REV_MAX_S),
+                instant(() -> {
+                    feed();
+                    volleyStep = flywheelReady() ? "SHOOTING" : "SHOOTING (rev timed out)";
+                }),
                 waitMs(ms(SHOOT_S)),
-                instant(this::ballPathOff),
-                instant(shooter::idleShooter)
+                instant(() -> {
+                    ballPathOff();
+                    shooter.idleShooter();
+                    volleyStep = "-";
+                })
         );
+    }
+
+    /**
+     * Within READY_RPM of the SHOT speed. Compared to the shot rpm itself (not the flywheel's current
+     * target), so it can't be fooled on the first loop, before the target has switched from idle.
+     */
+    private boolean flywheelReady() {
+        double shotRpm = shooter.shotRpm() + shooter.flywheelBias;
+        return shooter.isShooting()
+                && Math.abs(shotRpm - shooter.getFlywheel().getRpm()) <= READY_RPM;
+    }
+
+    /** After a pickup: intake roller keeps pulling, transfer stopped so nothing presses on the gate. */
+    private void holdBalls() {
+        intake.setState(Intake.State.INTAKING);
+        transfer.setState(Transfer.State.OFF);
     }
 
     private void feed() {
