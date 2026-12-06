@@ -49,14 +49,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double REV_MAX_S = 3.0;     // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.2;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 3.2;    // gate open + transfer on: all 4 balls
+    public static double SHOOT_S = 3.0;    // gate open + transfer on: all 4 balls
     public static double INTAKE_S = 2.2;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 26.5;
+    public static double PARK_AT_S = 27.5;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
