@@ -45,10 +45,10 @@ import java.util.List;
 public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
-    public static double REV_S = 2.5;      // flywheel spin-up before each volley
+    public static double REV_S = 2.0;      // flywheel spin-up before each volley
     public static double SHOOT_S = 3.0;    // gate open + transfer on: all 4 balls
     public static double INTAKE_S = 3.0;   // intake time at the flower
-    public static double FLOWER_CLEAR_S = 2.0;   // at START: move flower, wait this long before ANYTHING else runs
+    public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
     public static boolean USE_FAR_RPM = false;
     public static boolean FLOWER_DOWN_IS_OPEN = false;   // flip if the flower moves the wrong way
@@ -71,12 +71,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private static final double[][] RED_POSES = {
             {55.1767, 8.2058, 180},         // start (robot placed facing left)
             {18.5411, 46.7025, 180},         // path1
-            {14.6321, 46.5972, 180},        // point2
-            {28.6094, 46.941, -178.5912},   // point3
+            {11.3605, 46.5972, 180},        // point2
+            {28.6094, 46.941, -178.8584},   // point3
             {29.4968, 118.8584, -90.707},   // point4
-            {58.0776, 127.4289, 270},       // point5
-            {47.3612, 126.5736, 90},        // point6
-            {47.2702, 128.695, 90},         // point7
+            {58.9008, 123.7241, 270},       // point5
+            {47.2411, 122.0456, 90},        // point6
+            {46.4469, 130.5473, 90},        // point7
             {52.5847, 122.3472, 90},        // point8
             {51.6117, 102.3754, -92.7892},  // point9
             {8.9417, 99.973, 0},            // point10
