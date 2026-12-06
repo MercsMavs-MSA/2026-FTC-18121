@@ -6,6 +6,9 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import com.pedropathing.follower.Follower;
+import com.pedropathing.math.Pose;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Intake.Intake;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Shooter;
@@ -23,20 +26,20 @@ import java.util.List;
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset heading,
+ *                         Triangle (Y) HOLD position (PedroPathing), D-pad up toggle gate,
  *                         right stick press switch CELL (only when AUTO_CELL is false).
  *                         INIT: X = blue, B = red.
  *   OPERATOR (gamepad 2): RT (hold) rev up: flywheel to speed + turret aims,
- *                         Y toggle the gate open / closed,
+ *                         Triangle (Y) HOLD position (PedroPathing), D-pad up toggle gate,
  *                         A feed: the transfer and intake push only while A is held, so tap it to feed a little at a time,
  *                         Back switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR).
- * The gate opens only on the operator's Y. Driver intake / outtake closes it (and it stays closed), so
- * In-taking always stacks balls against the gate. While the operator holds "A" the intake runs too, and the
- * driver's LT / LB don't change anything (the gate stays open).
+ * Driver intake / outtake closes the gate (and it stays closed). In-taking always stacks balls against the gate.
+ * While holding "A" the intake runs too.
 
  * TWO_DRIVER = false (old one-driver scheme, everything on gamepad 1)
- *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) feed: opens the gate, backs off, then
- *   feeds (same sequence as the autos), D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset heading,
- *   right stick press switch CELL (only when AUTO_CELL is false).
+ *   sticks drive, Triangle (Y) HOLD position (PedroPathing), LT intake, LB outtake, RT (hold) spin up,
+ *   A (hold) feed: opens the gate, backs off, then feeds, D-pad up manual gate toggle, Back CLOSE / FAR,
+ *   D-pad down reset heading, right stick press switch CELL (only when AUTO_CELL is false).
  */
 @TeleOp(name = "18121 Maverick TeleOp", group = "Robot")
 public class Robot extends OpMode {
@@ -70,10 +73,14 @@ public class Robot extends OpMode {
     private List<LynxModule> hubs;
 
     private Drive drive;
+    private Follower follower;
     private Intake intake;
     private Transfer transfer;
     private Shooter shooter;
     private Vision vision;   // null when USE_VISION was false at INIT
+
+    private boolean holdingPosition = false;
+    private Pose holdPose = new Pose(0, 0, 0);
 
     private RobotState robotState = RobotState.IDLE;   // one-driver scheme only
     private FieldConstants.HiveState hiveState = FieldConstants.HiveState.A;   // picked by field half (AUTO_CELL) or Back
@@ -87,6 +94,7 @@ public class Robot extends OpMode {
         }
 
         drive = new Drive(hardwareMap);
+        follower = Constants.create(hardwareMap);
         intake = new Intake(hardwareMap);
         transfer = new Transfer(hardwareMap);
         shooter = new Shooter(hardwareMap, drive);
@@ -114,6 +122,7 @@ public class Robot extends OpMode {
                     AngleUnit.DEGREES, FieldConstants.testStartDeg(ALLIANCE)));
         }
         drive.setDriverForward(FieldConstants.driverForwardRad(ALLIANCE));
+        follower.setPose(new Pose(drive.getX(), drive.getY(), drive.getHeadingRad()));
         shooter.getTurret().zeroAt(Turret.handoffAngleRad);
         intake.start();
         transfer.start();
@@ -130,6 +139,7 @@ public class Robot extends OpMode {
         // shared driver buttons (both schemes)
         if (gamepad1.dpadDownWasPressed()) {
             drive.resetHeading();
+            follower.setHeading(drive.getHeadingRad());
             if (vision != null) vision.reset();   // the old correction was for the old heading
         }
         if (gamepad1.rightStickButtonWasPressed() && !AUTO_CELL) {
@@ -139,7 +149,23 @@ public class Robot extends OpMode {
         // intake / transfer / shooter; returns true while shooting
         boolean shooting = TWO_DRIVER ? twoDriverControls() : oneDriverControls();
 
-        drive.teleopDrive(gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x, false, false);
+        // Position Hold using PedroPathing while Triangle (Y) is held on either gamepad
+        boolean holdRequested = gamepad1.y || gamepad2.y;
+        if (holdRequested) {
+            if (!holdingPosition) {
+                holdingPosition = true;
+                holdPose = new Pose(drive.getX(), drive.getY(), drive.getHeadingRad());
+                follower.setPose(holdPose);
+                follower.hold(holdPose);
+            }
+            follower.update();
+        } else {
+            if (holdingPosition) {
+                holdingPosition = false;
+                follower.stop();
+            }
+            drive.teleopDrive(gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x, false, false);
+        }
 
         // Pick the CELL for our half of the field, but never in the middle of a shot.
         if (AUTO_CELL && !shooting) setCell(cellForHalf(drive.getY()));
@@ -166,9 +192,12 @@ public class Robot extends OpMode {
         telemetry.addData("Alliance / CELL", "%s / cell %s (%s)", ALLIANCE, hiveState,
                 AUTO_CELL ? "auto: by field half" : "manual: right stick switches");
         telemetry.addData("Controls", TWO_DRIVER ? "driver + operator" : "one driver");
+        telemetry.addData("Position Hold (Triangle/Y)", holdingPosition
+                ? String.format("ACTIVE at (%.1f, %.1f, %.1f°)", holdPose.x(), holdPose.y(), Math.toDegrees(holdPose.heading()))
+                : "OFF");
         telemetry.addData("Status", controlStatus);
         telemetry.addData("Flywheel ready", shooter.readyToFire()
-                ? (TWO_DRIVER ? "YES: open gate (Y), tap A to feed" : "YES: hold A to feed") : "no");
+                ? (TWO_DRIVER ? "YES: tap A to feed" : "YES: hold A to feed") : "no");
         drive.addTelemetry(telemetry);
         shooter.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);
@@ -183,7 +212,7 @@ public class Robot extends OpMode {
     /** Driver + operator scheme (with single-gamepad fallback). Returns true while shooting. */
     private boolean twoDriverControls() {
         // ===== OPERATOR (gamepad 2) + DRIVER (gamepad 1) =====
-        if (gamepad2.yWasPressed() || gamepad1.dpadUpWasPressed()) transfer.toggleGate();
+        if (gamepad2.dpadUpWasPressed() || gamepad1.dpadUpWasPressed()) transfer.toggleGate();
         if (gamepad2.backWasPressed() || gamepad1.backWasPressed()) {
             shooter.toggleShotSpeed();                           // CLOSE_RPM <-> FAR_RPM (starts on CLOSE)
             gamepad2.rumbleBlips(shooter.farShot ? 2 : 1);
