@@ -20,7 +20,7 @@ public class Intake {
     public static double INTAKE_MAX_POWER = -1.0;
     public static double REVERSE_POWER = 1.0;
 
-    public static double FLOWER_OPEN_POSITION = 0.335;  
+    public static double FLOWER_OPEN_POSITION = 0.338;
     public static double FLOWER_CLOSED_POSITION = 0.65;
 
     private final DcMotor intake;
