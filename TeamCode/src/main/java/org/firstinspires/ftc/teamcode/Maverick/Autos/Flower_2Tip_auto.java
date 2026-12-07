@@ -49,15 +49,15 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double REV_MAX_S = 3.0;     // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.0;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 3.5;    // gate open + transfer on: all 4 balls
+    public static double SHOOT_S = 3.7;    // gate open + transfer on: all 4 balls
     public static double PRELOAD_SHOOT_S = 4.5;   // first volley only: it was leaving the 4th preload behind
-    public static double INTAKE_S = 2.2;   // intake time at the flower
+    public static double INTAKE_S = 2;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 28.3;
+    public static double PARK_AT_S = 29.35;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
@@ -93,7 +93,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
             {29.4968, 118.8584, -90.707},   // point4
             {58.9008, 123.7241, 270},       // point5
             {47.2411, 122.0456, 90},        // point6
-            {47.2702, 130.7, 90},           // point7 (2 in closer to the top flower than Pedro's 128.695)
+            {45.8295, 131.1066, 90},        // point7 (Pedro's 129.1066 + 2 in closer to the top flower)
             {52.5847, 122.3472, 90},        // point8
             {51.6117, 102.3754, -92.7892},  // point9
             {8.9417, 99.973, 0},            // point10
