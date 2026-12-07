@@ -40,6 +40,10 @@ public class Transfer {
     // 3. FEED: push the pollen into the shooter.
     public static double FEED_POWER = 0.55;
 
+    // When feeding stops, keep the gate open and the transfer pushing this long first, so a ball that is
+    // halfway through goes into the flywheel instead of the gate closing on it and jamming. 0 = close at once.
+    public static double FEED_RELEASE_MS = 200.0;
+
     // Re-send the gate position this often, so a command that didn't take (gate closed onto a ball, got
     // knocked, servo glitched) is retried instead of waiting for the next state change.
     public static double GATE_REFRESH_MS = 100.0;
@@ -61,6 +65,9 @@ public class Transfer {
     private final ElapsedTime gateOpenTimer = new ElapsedTime();   // time since the gate was told to open
     private final ElapsedTime gateCloseTimer = new ElapsedTime();  // time since the gate was told to close
     private boolean dither = false;
+    private final ElapsedTime feedEndTimer = new ElapsedTime();    // time since the last loop that was feeding
+    private boolean releasing = false;      // feeding just stopped: still clearing the ball out of the gate
+    private double lastFeedPower = 0.0;     // transfer power on the last feeding loop
 
     public Transfer(HardwareMap hardwareMap) {
         transfer = hardwareMap.get(DcMotorEx.class, "transferMotor");
@@ -152,6 +159,21 @@ public class Transfer {
             }                                                  // 3. after that: FEED_POWER
         }
 
+        // Release delay: feeding just stopped, so keep the gate open and the transfer pushing for
+        // FEED_RELEASE_MS before the new state takes over, so the gate doesn't close on a ball.
+        if (state == State.FEEDING || state == State.TAP_FEED) {
+            releasing = true;
+            lastFeedPower = power;
+            feedEndTimer.reset();
+        } else if (releasing) {
+            if (!open && feedEndTimer.milliseconds() < FEED_RELEASE_MS) {
+                open = true;
+                power = lastFeedPower;
+            } else {
+                releasing = false;
+            }
+        }
+
         if (power != lastPower) {
             transfer.setPower(power);
             lastPower = power;
@@ -180,6 +202,7 @@ public class Transfer {
         telemetry.addData("Transfer", state);
         String gate;
         if (!gateOpen) gate = "CLOSED";
+        else if (releasing && state != State.FEEDING && state != State.TAP_FEED) gate = "OPEN (clearing ball before closing)";
         else if (state != State.FEEDING) gate = "OPEN";
         else if (isFeedReady()) gate = "OPEN (feeding)";
         else if (state == State.FEEDING && gateOpenTimer.milliseconds() < BACKOFF_MS) gate = "OPENING (backing off)";
