@@ -52,8 +52,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double PRELOAD_SHOOT_S = 3.88;   // first volley only: it was leaving the 4th preload behind
     public static double INTAKE_S = 2.03;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
-    public static double SECOND_FLOWER_FEED_POWER = 0.7;   // transfer power for the top-flower volley only
-                                                           // (every other volley uses Transfer.FEED_POWER)
+    public static double SHIMMY_IN = 2.0;       // top flower: slide this far to the robot's RIGHT and back while intaking
+                                              // (negative = left first)
+    public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
@@ -80,7 +81,6 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private Transfer transfer;
     private Shooter shooter;
     private Vision vision;
-    private double baseFeedPower;          // Transfer.FEED_POWER at INIT, restored when the auto ends
     private boolean parking = false;       // true once parking has started (normally or by PARK_AT_S)
     private boolean flowerClear = false;   // true once the flower has had FLOWER_CLEAR_S to come down
 
@@ -90,7 +90,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private static final double[][] RED_POSES = {
             {55.1767, 8.2058, 180},         // start (robot placed facing left)
             {18.5411, 46.7025, 180},        // path1
-            {10.8896, 46.5972, 180},        // point2  (first flower: Pedro's 12.3896 - 1.5 in closer)
+            {10.8896, 46.7025, 180},        // point2  (first flower: 1.5 in closer than Pedro's 12.3896; same
+                                            //          y as path1 so path 2 rams dead straight in)
             {28.6094, 46.941, -178.7859},   // point3
             {29.4968, 118.8584, -90.707},   // point4
             {46.6237, 125.9561, 90},        // point5  (shoot here)
@@ -147,14 +148,19 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 // ---- Intake on, path 6 into the top flower, intake INTAKE_S ----
                 instant(this::startIntaking),
                 followOrTimeout(path6()),
-                waitMs(ms(INTAKE_S)),
+                // Shimmy while intaking (flower grabber down): SHIMMY_IN to the robot's right, then back
+                // to point 6. Both targets are at point 6's depth, so it keeps pushing into the flower.
+                instant(() -> follower.hold(shimmyPose(point6, SHIMMY_IN))),
+                waitMs(ms(SHIMMY_LEG_S)),
+                instant(() -> follower.hold(point6)),
+                waitMs(ms(Math.max(0.0, INTAKE_S - SHIMMY_LEG_S))),   // rest of the intake time
                 instant(this::holdBalls),   // transfer stops so the balls don't jam the gate
 
                 // ---- Shoot 4 right where path 6 ended. HOLD the spot the robot is at NOW (not point 6,
                 //      which is inside the flower): it stays put while shooting, without pushing back
                 //      into the flower and bouncing/ramming it again. Shooter starts only AFTER the hold. ----
                 instant(() -> follower.hold(follower.pose())),
-                revAndShoot(SHOOT_S, SECOND_FLOWER_FEED_POWER),   // stronger transfer for this volley only
+                revAndShoot(),
 
                 // ---- Park ----
                 instant(() -> parking = true),
@@ -168,7 +174,6 @@ public class Flower_2Tip_auto extends LinearOpMode {
     @Override
     public void runOpMode() {
         Scheduler.reset();
-        baseFeedPower = Transfer.FEED_POWER;
 
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
@@ -262,9 +267,6 @@ public class Flower_2Tip_auto extends LinearOpMode {
             telemetry.update();
         }
 
-        // If the auto was stopped in the middle of the top-flower volley, FEED_POWER would still be the
-        // stronger value; put it back so TeleOp feeds at the normal power.
-        Transfer.FEED_POWER = baseFeedPower;
         drive.saveForTeleop();
         shooter.getTurret().saveForTeleop();
         shooter.stop();
@@ -344,14 +346,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     }
 
     private Command revAndShoot(double shootSeconds) {
-        return revAndShoot(shootSeconds, Transfer.FEED_POWER);
-    }
-
-    /** feedPower: transfer power for THIS volley only; Transfer.FEED_POWER is put back afterwards. */
-    private Command revAndShoot(double shootSeconds, double feedPower) {
-        final double normalFeedPower = Transfer.FEED_POWER;
         return sequential(
-                instant(() -> Transfer.FEED_POWER = feedPower),
                 instant(() -> {
                     shooter.startShooter();
                     intake.setState(Intake.State.OFF);
@@ -373,7 +368,6 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 instant(() -> {
                     ballPathOff();
                     shooter.idleShooter();
-                    Transfer.FEED_POWER = normalFeedPower;   // back to normal for everything else
                     volleyStep = "-";
                 })
         );
@@ -444,14 +438,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
         }
     }
 
-    // RAM_FIRST_FLOWER: paths 1 and 2 don't brake at their ends, so the robot carries its speed from
-    // path 1 straight through path 2 and hits the first flower hard instead of easing up to it.
-    // Set false to go back to the normal slow, braked stop.
+    // RAM_FIRST_FLOWER: path 2 doesn't brake at its end, so the robot hits the first flower at speed.
+    // Path 1 DOES brake: without it the robot carried path 1's diagonal speed into path 2 and slid off
+    // to its right. Now it stops lined up in front of the flower, then rams straight in.
+    // Set false to go back to the normal slow, braked stop on path 2.
     public static boolean RAM_FIRST_FLOWER = true;
 
     public Path path1() {
-        Path p = Paths.line(start, path1).constant(path1);
-        return RAM_FIRST_FLOWER ? p.with(Constants.foresightConfig.brakeAtEnd.at(false)) : p;
+        return Paths.line(start, path1).constant(path1);
     }
 
     public Path path2() {
@@ -469,6 +463,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     public Path path5() {
         return Paths.line(point4, point5).constant(point5);
+    }
+
+    /** The pose `inches` to the robot's right of p (same heading). Right of heading h = (sin h, -cos h). */
+    private static Pose shimmyPose(Pose p, double inches) {
+        double h = p.heading();
+        return new Pose(p.x() + inches * Math.sin(h), p.y() - inches * Math.cos(h), h);
     }
 
     // RAM_SECOND_FLOWER: path 6 (into the top flower) doesn't brake at its end, so the robot hits the
