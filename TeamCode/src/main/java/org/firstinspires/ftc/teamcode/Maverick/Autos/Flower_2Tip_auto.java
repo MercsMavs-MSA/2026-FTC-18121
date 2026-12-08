@@ -48,8 +48,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double REV_MAX_S = 1.13;    // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 4.13;   // gate open + transfer on: all 4 balls
-    public static double PRELOAD_SHOOT_S = 3.88;   // first volley only: it was leaving the 4th preload behind
+    public static double SHOOT_S = 4.19;   // gate open + transfer on: all 4 balls
+    public static double PRELOAD_SHOOT_S = 3.95;   // first volley only: it was leaving the 4th preload behind
     public static double INTAKE_S = 2.03;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
     public static double SHIMMY_IN = 2.0;       // top flower: slide this far to the robot's RIGHT and back while intaking

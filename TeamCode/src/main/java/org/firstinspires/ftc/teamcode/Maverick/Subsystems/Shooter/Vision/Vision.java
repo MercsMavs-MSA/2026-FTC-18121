@@ -47,9 +47,12 @@ public class Vision {
 
     // ===== Correction behaviour =====
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame
-    public static double GAIN = 0.15;                  // fraction of each new reading applied (smoothing)
-    public static double OUTLIER_DEG = 12.0;           // ignore readings this far from the current correction
-    public static double MAX_CORRECTION_DEG = 10.0;
+    public static double GAIN = 0.3;                   // fraction of each new reading applied (was 0.15: faster now)
+    public static double OUTLIER_DEG = 25.0;           // ignore readings this far from the current correction (was 12)
+    public static double MAX_CORRECTION_DEG = 20.0;    // largest correction allowed (was 10)
+    // The first few readings after a reset skip the outlier check. Without this, an aim error bigger than
+    // OUTLIER_DEG (e.g. on the far / top CELL) was rejected forever, since the correction starts at 0.
+    public static int ACCEPT_FIRST_READINGS = 3;
     public static double MAX_TURRET_SPEED_DEG_S = 20.0;
     public static double MAX_ROBOT_TURN_DEG_S = 30.0;
     public static double MAX_FRAME_AGE_MS = 100.0;
@@ -68,6 +71,7 @@ public class Vision {
     private double lastReadingDeg = Double.NaN;
     private double lastTagTxDeg = Double.NaN;   // tx of one up-CELL tag after the upside-down flip: + = tag right of center
     private int tagsSeen = 0, used = 0, rejected = 0;
+    private int usedSinceReset = 0;
     private String idsSeen = "-";          // every tag ID in the last frame, for diagnosing
     private int expectedFirstId = -1;      // first tag ID of the up CELL, for telemetry
     private String status = "no frames yet";
@@ -134,7 +138,8 @@ public class Vision {
         double reading = wrap(measured - predicted);
         lastReadingDeg = Math.toDegrees(reading);
 
-        if (Math.abs(Math.toDegrees(reading - correctionRad)) > OUTLIER_DEG) {
+        if (usedSinceReset >= ACCEPT_FIRST_READINGS
+                && Math.abs(Math.toDegrees(reading - correctionRad)) > OUTLIER_DEG) {
             rejected++;
             status = String.format("rejected: %.1f deg from current correction", Math.toDegrees(reading - correctionRad));
             return;
@@ -144,6 +149,7 @@ public class Vision {
         double max = Math.toRadians(MAX_CORRECTION_DEG);
         correctionRad = Math.max(-max, Math.min(max, correctionRad));
         used++;
+        usedSinceReset++;
         lastUsedS = now;
         status = "tracking";
     }
@@ -157,6 +163,7 @@ public class Vision {
     /** Forget the correction: call after the pose or heading is reset, or the target CELL changes. */
     public void reset() {
         correctionRad = 0.0;
+        usedSinceReset = 0;
         lastReadingDeg = Double.NaN;
         status = "reset";
     }
