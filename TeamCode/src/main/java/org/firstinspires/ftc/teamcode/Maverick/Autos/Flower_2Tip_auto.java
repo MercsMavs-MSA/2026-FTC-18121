@@ -53,15 +53,19 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double PRELOAD_SHOOT_S = 3.93;   // first volley only: it was leaving the 4th preload behind
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
-    public static double SHIMMY_IN = 2.0;       // top flower: slide this far to the robot's RIGHT and back while intaking
+    public static double SHIMMY_IN = 3.3;       // top flower: slide this far to the robot's RIGHT and back while intaking
                                               // (negative = left first)
-    // Top-flower volley only (it was shooting high and left):  
-    public static double MID_VOLLEY_LEFT_IN = 2;   // top-flower volley: halfway through, move this far LEFT
+    // Top-flower volley only (it was shooting high and left):
+    public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
     public static double TOP_FLOWER_RPM_TRIM = -75.87;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     private double normalFlywheelBias, normalTurretBias;
-    public static double SHIMMY_LEG_S = 0.27;   // time spent on the shimmied-over side before coming back
+    public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
+    // First flower (path 2) shimmy, separate from the top one so each can be tuned on its own:
+    public static boolean FIRST_SHIMMY = true;      // false = no shimmy at the first flower
+    public static double FIRST_SHIMMY_IN = 2.0;     // slide this far to the robot's RIGHT and back (negative = left)
+    public static double FIRST_SHIMMY_LEG_S = 0.3;  // time spent on the shimmied-over side before coming back
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
@@ -100,8 +104,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
             {10.8896, 46.7025, 180},        // point2  (first flower: 1.5 in closer than Pedro's 12.3896; same
                                             //          y as path1 so path 2 rams dead straight in)
             {28.6094, 46.941, -178.7859},   // point3
-            {29.4968, 118.8584, -90.707},   // point4
-            {46.6237, 125.9561, 90},        // point5  (shoot here)
+            {29.4968, 118.8584, 89.293},    // point4  (path 4 now drives FORWARD: tangent)
+            {49.0935, 119.3699, 90},        // point5  (shoot here)
             {46.6527, 132.3124, 90},        // point6  (top flower: intake, then shoot from here)
             {17.4459, 95.3775, 90},         // point7  (park, step 1)
             {8.9231, 95.3354, 0.283},       // point8  (park)
@@ -139,7 +143,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 followOrTimeout(path1()),
                 instant(this::startIntaking),
                 followOrTimeout(path2()),
-                waitMs(ms(INTAKE_S)),
+                // Shimmy while intaking: FIRST_SHIMMY_IN to the robot's right, then back to point 2. Both
+                // targets are at point 2's depth, so it keeps pushing into the flower.
+                instant(() -> { if (FIRST_SHIMMY) follower.hold(shimmyPose(point2, FIRST_SHIMMY_IN)); }),
+                waitMs(ms(FIRST_SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)),
+                instant(() -> { if (FIRST_SHIMMY) follower.hold(point2); }),
+                waitMs(ms(Math.max(0.0, INTAKE_S - (FIRST_SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)))),   // rest of intake
                 // intake roller stays on while driving so a half-in 4th ball still gets pulled in,
                 // but the transfer stops so the balls don't jam against the gate
                 instant(this::holdBalls),
@@ -519,7 +528,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     }
 
     public Path path4() {
-        return Paths.line(point3, point4).reverseTangent();
+        return Paths.line(point3, point4).tangent();
     }
 
     public Path path5() {

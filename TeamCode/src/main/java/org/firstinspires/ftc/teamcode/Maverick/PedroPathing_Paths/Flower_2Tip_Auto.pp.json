@@ -112,7 +112,7 @@
       "controlPoints": [],
       "heading": {
         "type": "tangential",
-        "reverse": true
+        "reverse": false
       },
       "color": "#76b7b2",
       "locked": false,
@@ -126,8 +126,8 @@
       "kind": "atomic",
       "id": "line-mxbc81or-qxcvv9",
       "endPoint": {
-        "x": 46.6237,
-        "y": 125.9561
+        "x": 49.0935,
+        "y": 119.3699
       },
       "controlPoints": [],
       "heading": {
