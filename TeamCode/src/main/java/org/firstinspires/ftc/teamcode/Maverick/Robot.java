@@ -29,7 +29,7 @@ import java.util.List;
  *               until the feed button (A / Cross) is pressed.
 
  * TWO_DRIVER = true (driver + operator)
- *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset heading,
+ *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),
  *                         right stick press switch CELL (only when AUTO_CELL is false).
  *                         INIT: X = blue, B = red.
  *   OPERATOR (gamepad 2): RT (hold) rev up: flywheel to speed + turret aims,
@@ -42,7 +42,7 @@ import java.util.List;
 
  * TWO_DRIVER = false (old one-driver scheme, everything on gamepad 1)
  *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) feed: opens the gate, backs off, then
- *   feeds (same sequence as the autos), D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset heading,
+ *   feeds (same sequence as the autos), D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset odometry (GARDEN corner),
  *   right stick press switch CELL (only when AUTO_CELL is false).
  */
 @TeleOp(name = "18121 Maverick TeleOp", group = "Robot")
@@ -144,10 +144,20 @@ public class Robot extends OpMode {
         drive.updatePose();
 
         // shared driver buttons (both schemes)
+        // D-pad down: FULL odometry reset. The robot must be sitting in the bottom corner of our alliance's
+        // GARDEN (FieldConstants.RED_GARDEN_RESET_*); x, y and heading are all set to that pose.
         if (gamepad1.dpadDownWasPressed()) {
-            drive.resetHeading();
-            if (follower != null) follower.setHeading(drive.getHeadingRad());
-            if (vision != null) vision.reset();   // the old correction was for the old heading
+            double x = FieldConstants.gardenResetX(ALLIANCE);
+            double y = FieldConstants.gardenResetY(ALLIANCE);
+            double deg = FieldConstants.gardenResetDeg(ALLIANCE);
+            drive.setPose(new Pose2D(DistanceUnit.INCH, x, y, AngleUnit.DEGREES, deg));
+            if (follower != null) follower.setPose(new Pose(x, y, Math.toRadians(deg)));
+            if (holdingPosition) {   // don't let Hold drag the robot back to a pose from the old odometry
+                holdPose = new Pose(x, y, Math.toRadians(deg));
+                follower.hold(holdPose);
+            }
+            if (vision != null) vision.reset();   // the old correction was for the old pose
+            gamepad1.rumbleBlips(1);
         }
         // Circle (B) on either gamepad toggles the flower
         if (gamepad1.bWasPressed() || gamepad2.bWasPressed()) intake.toggleFlower();

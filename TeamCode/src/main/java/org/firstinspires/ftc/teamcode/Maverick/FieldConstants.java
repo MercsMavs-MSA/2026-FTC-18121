@@ -50,7 +50,17 @@ public final class FieldConstants {
     public static final double RED_TEST_START_X = 8.3, RED_TEST_START_Y =31.1, RED_TEST_START_DEG = 90.0;
 
 
+    // ---------------- Odometry reset pose (driver's D-pad down), RED, Pedro frame ----------------
+    // Push the robot into the bottom corner of OUR alliance's GARDEN, square to the walls, facing this way,
+    // then press D-pad down: x, y and heading are all set to this. Blue is the half-turn of this.
+    // CHECK ON A FIELD: drive the robot into the corner and read x / y / heading on telemetry.
+    public static double RED_GARDEN_RESET_X = 8.3, RED_GARDEN_RESET_Y = 31.1, RED_GARDEN_RESET_DEG = 90.0;
+
     // ---------------- Helpers ----------------
+    public static double gardenResetX(Alliance a)   { return a == Alliance.RED ? RED_GARDEN_RESET_X : 2 * FIELD_CENTER - RED_GARDEN_RESET_X; }
+    public static double gardenResetY(Alliance a)   { return a == Alliance.RED ? RED_GARDEN_RESET_Y : 2 * FIELD_CENTER - RED_GARDEN_RESET_Y; }
+    public static double gardenResetDeg(Alliance a) { return a == Alliance.RED ? RED_GARDEN_RESET_DEG : RED_GARDEN_RESET_DEG + 180.0; }
+
     public static double aimX(Alliance a, HiveState s) {
         double red = (s == HiveState.A) ? RED_AIM_A_X : RED_AIM_B_X;
         return a == Alliance.RED ? red : 2 * FIELD_CENTER - red;
