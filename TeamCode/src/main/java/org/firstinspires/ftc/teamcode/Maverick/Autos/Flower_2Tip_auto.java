@@ -46,9 +46,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Timings (seconds) =====
     public static double READY_RPM = 150.0;   // start feeding once the flywheel is within this of the shot rpm
     public static double REV_MAX_S = 1.2;     // safety: feed anyway after this long, so it can never hang
-    public static double UNJAM_S = 0.1;       // transfer runs backwards this long before feeding, to take the
+    public static double UNJAM_S = 0.0;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 4.15;    // gate open + transfer on: all 4 balls
+    public static double SHOOT_S = 4.2;    // gate open + transfer on: all 4 balls
     public static double PRELOAD_SHOOT_S = 4;   // first volley only: it was leaving the 4th preload behind
     public static double INTAKE_S = 2.1;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
@@ -56,12 +56,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 29.9;
+    public static double PARK_AT_S = 30;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 0.7;
+    public static double PATH_STUCK_S = 0.8;
     public static double STUCK_MOVE_IN = 1.0;
     public static double STUCK_TURN_DEG = 5.0;
 
