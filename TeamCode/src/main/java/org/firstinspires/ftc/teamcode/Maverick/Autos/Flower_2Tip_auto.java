@@ -46,7 +46,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Timings (seconds) =====
     public static double READY_RPM = 150.0;   // start feeding once the flywheel is within this of the shot rpm
     public static double REV_MAX_S = 1.2;     // safety: feed anyway after this long, so it can never hang
-    public static double UNJAM_S = 0.0;       // transfer runs backwards this long before feeding, to take the
+    public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     public static double SHOOT_S = 4.2;    // gate open + transfer on: all 4 balls
     public static double PRELOAD_SHOOT_S = 4;   // first volley only: it was leaving the 4th preload behind
@@ -61,7 +61,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 0.8;
+    public static double PATH_STUCK_S = 0.7;
     public static double STUCK_MOVE_IN = 1.0;
     public static double STUCK_TURN_DEG = 5.0;
 
@@ -426,12 +426,19 @@ public class Flower_2Tip_auto extends LinearOpMode {
         }
     }
 
+    // RAM_FIRST_FLOWER: paths 1 and 2 don't brake at their ends, so the robot carries its speed from
+    // path 1 straight through path 2 and hits the first flower hard instead of easing up to it.
+    // Set false to go back to the normal slow, braked stop.
+    public static boolean RAM_FIRST_FLOWER = true;
+
     public Path path1() {
-        return Paths.line(start, path1).constant(path1);
+        Path p = Paths.line(start, path1).constant(path1);
+        return RAM_FIRST_FLOWER ? p.with(Constants.foresightConfig.brakeAtEnd.at(false)) : p;
     }
 
     public Path path2() {
-        return Paths.line(path1, point2).constant(point2);
+        Path p = Paths.line(path1, point2).constant(point2);
+        return RAM_FIRST_FLOWER ? p.with(Constants.foresightConfig.brakeAtEnd.at(false)) : p;
     }
 
     public Path path3() {
