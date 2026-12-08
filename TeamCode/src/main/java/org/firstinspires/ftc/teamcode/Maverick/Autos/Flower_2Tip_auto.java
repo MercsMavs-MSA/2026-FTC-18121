@@ -48,8 +48,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double REV_MAX_S = 1.2;     // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.1;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 4;    // gate open + transfer on: all 4 balls
-    public static double PRELOAD_SHOOT_S = 3.8;   // first volley only: it was leaving the 4th preload behind
+    public static double SHOOT_S = 4.15;    // gate open + transfer on: all 4 balls
+    public static double PRELOAD_SHOOT_S = 4;   // first volley only: it was leaving the 4th preload behind
     public static double INTAKE_S = 2.1;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
