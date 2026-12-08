@@ -54,6 +54,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
     public static double SHIMMY_IN = 2.0;       // top flower: slide this far to the robot's RIGHT and back while intaking
                                               // (negative = left first)
+    // Top-flower volley only (it was shooting high and left):
+    public static double TOP_FLOWER_RPM_TRIM = -120.0;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_TURRET_TRIM_DEG = -5.5;   // turret aim (negative = more RIGHT, + = left)
+    private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
 
     // ===== Park safety =====
@@ -160,7 +164,18 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 //      which is inside the flower): it stays put while shooting, without pushing back
                 //      into the flower and bouncing/ramming it again. Shooter starts only AFTER the hold. ----
                 instant(() -> follower.hold(follower.pose())),
+                // This volley was going high and left: less rpm and aim a bit right, for it ONLY.
+                instant(() -> {
+                    normalFlywheelBias = shooter.flywheelBias;
+                    normalTurretBias = shooter.turretBias;
+                    shooter.flywheelBias += TOP_FLOWER_RPM_TRIM;
+                    shooter.turretBias += Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
+                }),
                 revAndShoot(),
+                instant(() -> {
+                    shooter.flywheelBias = normalFlywheelBias;
+                    shooter.turretBias = normalTurretBias;
+                }),
 
                 // ---- Park ----
                 instant(() -> parking = true),
