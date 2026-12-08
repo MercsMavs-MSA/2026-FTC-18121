@@ -83,6 +83,13 @@ public class Transfer {
         gateToggledOpen = false;
     }
 
+    private double intakePowerOverride = Double.NaN;   // NaN = normal (TRANSFER_MAX_POWER * 0.75)
+
+    /** Transfer power while INTAKING, e.g. 0.8 for one pickup. Pass Double.NaN to go back to normal. */
+    public void setIntakePower(double power) {
+        intakePowerOverride = power;
+    }
+
     public void setState(State newState) {
         state = newState;
     }
@@ -114,7 +121,7 @@ public class Transfer {
         boolean open;
         switch (state) {
             case INTAKING:
-                power = TRANSFER_MAX_POWER*0.75;
+                power = Double.isNaN(intakePowerOverride) ? TRANSFER_MAX_POWER*0.75 : intakePowerOverride;
                 open = false;              // intaking stacks the balls against the closed gate
                 gateToggledOpen = false;   // and cancels the operator's toggle: it stays closed afterwards
                 break;
