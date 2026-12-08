@@ -36,8 +36,8 @@ import java.util.List;
  * all until the flower has had FLOWER_CLEAR_S to come down, so nothing can aim into it.
  * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev 1 s, shoot 4 preloads.
  * Path 1, intake on, path 2, intake INTAKE_S (intake stays on).
- * Paths 3-5 (flywheel spins up on path 5), shoot 4.
- * Intake on, path 6 into the top flower, intake INTAKE_S, shoot 4 from right there.
+ * Paths 3-5, hold position, then aim + rev + shoot 4.
+ * Intake on, path 6 into the top flower, intake INTAKE_S, hold position, then aim + rev + shoot 4.
  * Paths 7-8: park. At PARK_AT_S, anything still running is dropped and it parks directly.
  */
 @Autonomous(name = "Flower_2Tip_auto", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
@@ -45,13 +45,15 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
     public static double READY_RPM = 150.0;   // start feeding once the flywheel is within this of the shot rpm
-    public static double REV_MAX_S = 1.2;     // safety: feed anyway after this long, so it can never hang
+    public static double REV_MAX_S = 1.13;    // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 4.2;    // gate open + transfer on: all 4 balls
-    public static double PRELOAD_SHOOT_S = 3.95;   // first volley only: it was leaving the 4th preload behind
-    public static double INTAKE_S = 2.1;   // intake time at the flower
-    public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
+    public static double SHOOT_S = 4.13;   // gate open + transfer on: all 4 balls
+    public static double PRELOAD_SHOOT_S = 3.88;   // first volley only: it was leaving the 4th preload behind
+    public static double INTAKE_S = 2.03;  // intake time at the flower
+    public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
+    public static double SECOND_FLOWER_FEED_POWER = 0.7;   // transfer power for the top-flower volley only
+                                                           // (every other volley uses Transfer.FEED_POWER)
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
@@ -61,7 +63,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 0.67;
+    public static double PATH_STUCK_S = 0.60;
     public static double STUCK_MOVE_IN = 1.0;
     public static double STUCK_TURN_DEG = 5.0;
 
@@ -78,6 +80,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private Transfer transfer;
     private Shooter shooter;
     private Vision vision;
+    private double baseFeedPower;          // Transfer.FEED_POWER at INIT, restored when the auto ends
     private boolean parking = false;       // true once parking has started (normally or by PARK_AT_S)
     private boolean flowerClear = false;   // true once the flower has had FLOWER_CLEAR_S to come down
 
@@ -133,25 +136,25 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 // but the transfer stops so the balls don't jam against the gate
                 instant(this::holdBalls),
 
-                // ---- Paths 3-5; flywheel spins up during path 5, so it's ready on arrival. Shoot 4 ----
+                // ---- Paths 3-5, then HOLD the robot where it stopped, THEN aim + rev + shoot 4.
+                //      The shooter isn't started until the robot is held (no aiming while driving). ----
                 followOrTimeout(path3()),
                 followOrTimeout(path4()),
-                instant(shooter::startShooter),
                 followOrTimeout(path5()),
+                instant(() -> follower.hold(follower.pose())),
                 revAndShoot(),
 
                 // ---- Intake on, path 6 into the top flower, intake INTAKE_S ----
                 instant(this::startIntaking),
                 followOrTimeout(path6()),
-                instant(shooter::startShooter),   // flywheel spins up while intaking, ready for the volley
                 waitMs(ms(INTAKE_S)),
                 instant(this::holdBalls),   // transfer stops so the balls don't jam the gate
 
                 // ---- Shoot 4 right where path 6 ended. HOLD the spot the robot is at NOW (not point 6,
                 //      which is inside the flower): it stays put while shooting, without pushing back
-                //      into the flower and bouncing/ramming it again. ----
+                //      into the flower and bouncing/ramming it again. Shooter starts only AFTER the hold. ----
                 instant(() -> follower.hold(follower.pose())),
-                revAndShoot(),
+                revAndShoot(SHOOT_S, SECOND_FLOWER_FEED_POWER),   // stronger transfer for this volley only
 
                 // ---- Park ----
                 instant(() -> parking = true),
@@ -165,6 +168,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     @Override
     public void runOpMode() {
         Scheduler.reset();
+        baseFeedPower = Transfer.FEED_POWER;
 
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
@@ -258,6 +262,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
             telemetry.update();
         }
 
+        // If the auto was stopped in the middle of the top-flower volley, FEED_POWER would still be the
+        // stronger value; put it back so TeleOp feeds at the normal power.
+        Transfer.FEED_POWER = baseFeedPower;
         drive.saveForTeleop();
         shooter.getTurret().saveForTeleop();
         shooter.stop();
@@ -337,7 +344,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
     }
 
     private Command revAndShoot(double shootSeconds) {
+        return revAndShoot(shootSeconds, Transfer.FEED_POWER);
+    }
+
+    /** feedPower: transfer power for THIS volley only; Transfer.FEED_POWER is put back afterwards. */
+    private Command revAndShoot(double shootSeconds, double feedPower) {
+        final double normalFeedPower = Transfer.FEED_POWER;
         return sequential(
+                instant(() -> Transfer.FEED_POWER = feedPower),
                 instant(() -> {
                     shooter.startShooter();
                     intake.setState(Intake.State.OFF);
@@ -359,6 +373,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 instant(() -> {
                     ballPathOff();
                     shooter.idleShooter();
+                    Transfer.FEED_POWER = normalFeedPower;   // back to normal for everything else
                     volleyStep = "-";
                 })
         );
