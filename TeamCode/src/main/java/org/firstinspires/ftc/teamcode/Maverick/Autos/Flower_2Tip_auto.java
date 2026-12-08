@@ -87,8 +87,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private static final double[][] RED_POSES = {
             {55.1767, 8.2058, 180},         // start (robot placed facing left)
             {18.5411, 46.7025, 180},        // path1
-            {13.007, 47.2147, 180},         // point2
-            {28.6094, 46.941, 178.995},     // point3
+            {12.3896, 46.5972, 180},        // point2
+            {28.6094, 46.941, -178.7859},   // point3
             {29.4968, 118.8584, -90.707},   // point4
             {49.0935, 119.3699, 90},        // point5  (shoot here)
             {46.6527, 132.3124, 90},        // point6  (top flower: intake, then shoot from here)
