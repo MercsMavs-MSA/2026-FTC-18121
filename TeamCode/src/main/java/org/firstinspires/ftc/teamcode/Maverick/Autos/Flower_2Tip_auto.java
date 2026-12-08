@@ -56,7 +56,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                                               // (negative = left first)
     // Top-flower volley only (it was shooting high and left):
     public static double TOP_FLOWER_RPM_TRIM = -120.0;        // rpm added to the shot speed (negative = lower)
-    public static double TOP_FLOWER_TURRET_TRIM_DEG = -5.5;   // turret aim (negative = more RIGHT, + = left)
+    public static double TOP_FLOWER_TURRET_TRIM_DEG = -6.2;   // turret aim (negative = more RIGHT, + = left)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
 
