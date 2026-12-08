@@ -49,7 +49,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     public static double SHOOT_S = 4.2;    // gate open + transfer on: all 4 balls
-    public static double PRELOAD_SHOOT_S = 4;   // first volley only: it was leaving the 4th preload behind
+    public static double PRELOAD_SHOOT_S = 3.95;   // first volley only: it was leaving the 4th preload behind
     public static double INTAKE_S = 2.1;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
@@ -61,7 +61,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 0.7;
+    public static double PATH_STUCK_S = 0.67;
     public static double STUCK_MOVE_IN = 1.0;
     public static double STUCK_TURN_DEG = 5.0;
 
@@ -90,7 +90,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
             {12.3896, 46.5972, 180},        // point2
             {28.6094, 46.941, -178.7859},   // point3
             {29.4968, 118.8584, -90.707},   // point4
-            {49.0935, 119.3699, 90},        // point5  (shoot here)
+            {46.6237, 125.9561, 90},        // point5  (shoot here)
             {46.6527, 132.3124, 90},        // point6  (top flower: intake, then shoot from here)
             {17.4459, 95.3775, 90},         // point7  (park, step 1)
             {8.9231, 95.3354, 0.283},       // point8  (park)
@@ -147,7 +147,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 waitMs(ms(INTAKE_S)),
                 instant(this::holdBalls),   // transfer stops so the balls don't jam the gate
 
-                // ---- Shoot 4 right where path 6 ended (no extra driving) ----
+                // ---- Shoot 4 right where path 6 ended. Drive motors OFF first: otherwise Pedro keeps
+                //      pushing toward point 6 (inside the flower) and the robot bounces back and rams
+                //      it again while shooting. ----
+                instant(follower::stop),
                 revAndShoot(),
 
                 // ---- Park ----
@@ -453,8 +456,13 @@ public class Flower_2Tip_auto extends LinearOpMode {
         return Paths.line(point4, point5).constant(point5);
     }
 
+    // RAM_SECOND_FLOWER: path 6 (into the top flower) doesn't brake at its end, so the robot hits the
+    // flower at speed. Path 5 still brakes normally, since the robot shoots there.
+    public static boolean RAM_SECOND_FLOWER = true;
+
     public Path path6() {
-        return Paths.line(point5, point6).constant(point6);
+        Path p = Paths.line(point5, point6).constant(point6);
+        return RAM_SECOND_FLOWER ? p.with(Constants.foresightConfig.brakeAtEnd.at(false)) : p;
     }
 
     public Path path7() {
