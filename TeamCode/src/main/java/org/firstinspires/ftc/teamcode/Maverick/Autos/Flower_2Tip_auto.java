@@ -37,9 +37,8 @@ import java.util.List;
  * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev 1 s, shoot 4 preloads.
  * Path 1, intake on, path 2, intake INTAKE_S (intake stays on).
  * Paths 3-5 (flywheel spins up on path 5), shoot 4.
- * Path 6, intake on, path 7, intake INTAKE_S (intake stays on).
- * Path 8 (flywheel spins up on the way), shoot 4.
- * Paths 9-10: park. At PARK_AT_S, anything still running is dropped and it parks directly.
+ * Intake on, path 6 into the top flower, intake INTAKE_S, shoot 4 from right there.
+ * Paths 7-8: park. At PARK_AT_S, anything still running is dropped and it parks directly.
  */
 @Autonomous(name = "Flower_2Tip_auto", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
 public class Flower_2Tip_auto extends LinearOpMode {
@@ -49,20 +48,20 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double REV_MAX_S = 1.5;     // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.1;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 3.7;    // gate open + transfer on: all 4 balls
-    public static double PRELOAD_SHOOT_S = 4.3;   // first volley only: it was leaving the 4th preload behind
-    public static double INTAKE_S = 2;   // intake time at the flower
+    public static double SHOOT_S = 3.6;    // gate open + transfer on: all 4 balls
+    public static double PRELOAD_SHOOT_S = 4.1;   // first volley only: it was leaving the 4th preload behind
+    public static double INTAKE_S = 1.9;   // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.7;   // at START: move flower, wait this long before ANYTHING else runs
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 29.35;
+    public static double PARK_AT_S = 29.4;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 0.7;
+    public static double PATH_STUCK_S = 0.5;
     public static double STUCK_MOVE_IN = 1.0;
     public static double STUCK_TURN_DEG = 5.0;
 
@@ -91,15 +90,13 @@ public class Flower_2Tip_auto extends LinearOpMode {
             {13.007, 47.2147, 180},         // point2
             {28.6094, 46.941, 178.995},     // point3
             {29.4968, 118.8584, -90.707},   // point4
-            {58.9008, 123.7241, 270},       // point5
-            {47.2411, 122.0456, 90},        // point6
-            {45.8295, 131.1066, 90},        // point7 (Pedro's 129.1066 + 2 in closer to the top flower)
-            {52.5847, 122.3472, 90},        // point8
-            {51.6117, 102.3754, -92.7892},  // point9
-            {8.9417, 99.973, 0},            // point10
+            {49.0935, 119.3699, 90},        // point5  (shoot here)
+            {46.2411, 131.1066, 90},        // point6  (top flower: Pedro's 129.1066 + 2 in closer; intake, then shoot from here)
+            {17.4459, 95.3775, 90},         // point7  (park, step 1)
+            {8.9231, 95.3354, 0.283},       // point8  (park)
     };
 
-    private Pose start, path1, point2, point3, point4, point5, point6, point7, point8, point9, point10;
+    private Pose start, path1, point2, point3, point4, point5, point6, point7, point8;
 
     /** RED uses the poses as-is; BLUE uses the field mirror (x, y, h) -> (144 - x, 144 - y, h + 180). */
     private Pose allianceAware(double[] p) {
@@ -117,8 +114,6 @@ public class Flower_2Tip_auto extends LinearOpMode {
         point6  = allianceAware(RED_POSES[6]);
         point7  = allianceAware(RED_POSES[7]);
         point8  = allianceAware(RED_POSES[8]);
-        point9  = allianceAware(RED_POSES[9]);
-        point10 = allianceAware(RED_POSES[10]);
     }
 
     // Autonomous routine
@@ -138,29 +133,27 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 // but the transfer stops so the balls don't jam against the gate
                 instant(this::holdBalls),
 
-                // ---- Paths 3-5; flywheel spins up during path 5, so it's ready on arrival ----
+                // ---- Paths 3-5; flywheel spins up during path 5, so it's ready on arrival. Shoot 4 ----
                 followOrTimeout(path3()),
                 followOrTimeout(path4()),
                 instant(shooter::startShooter),
                 followOrTimeout(path5()),
                 revAndShoot(),
 
-                // ---- Path 6 (move back), intake on, path 7, intake INTAKE_S at the end of path 7 ----
-                followOrTimeout(path6()),
+                // ---- Intake on, path 6 into the top flower, intake INTAKE_S ----
                 instant(this::startIntaking),
-                followOrTimeout(path7()),
+                followOrTimeout(path6()),
+                instant(shooter::startShooter),   // flywheel spins up while intaking, ready for the volley
                 waitMs(ms(INTAKE_S)),
-                instant(this::holdBalls),   // same as above
+                instant(this::holdBalls),   // transfer stops so the balls don't jam the gate
 
-                // ---- Path 8 with the flywheel spinning up, shoot 4 ----
-                instant(shooter::startShooter),
-                followOrTimeout(path8()),
+                // ---- Shoot 4 right where path 6 ended (no extra driving) ----
                 revAndShoot(),
 
                 // ---- Park ----
                 instant(() -> parking = true),
-                followOrTimeout(path9()),
-                followOrTimeout(path10())
+                followOrTimeout(path7()),
+                followOrTimeout(path8())
         );
     }
 
@@ -220,7 +213,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 Scheduler.reset();
                 ballPathOff();
                 shooter.idleShooter();
-                schedule(followOrTimeout(Paths.line(follower.pose(), point10).constant(point10)));
+                schedule(followOrTimeout(Paths.line(follower.pose(), point8).constant(point8)));
             }
 
             if (!flowerClear && flowerTimer.seconds() >= FLOWER_CLEAR_S) {
@@ -462,14 +455,6 @@ public class Flower_2Tip_auto extends LinearOpMode {
     }
 
     public Path path8() {
-        return Paths.line(point7, point8).constant(point8);
-    }
-
-    public Path path9() {
-        return Paths.line(point8, point9).tangent();
-    }
-
-    public Path path10() {
-        return Paths.line(point9, point10).constant(point10);
+        return Paths.line(point7, point8).reverseTangent();
     }
 }

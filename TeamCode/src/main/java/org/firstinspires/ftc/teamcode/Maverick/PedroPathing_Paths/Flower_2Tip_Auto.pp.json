@@ -126,16 +126,16 @@
       "kind": "atomic",
       "id": "line-mxbc81or-qxcvv9",
       "endPoint": {
-        "x": 58.9008,
-        "y": 123.7241
+        "x": 49.0935,
+        "y": 119.3699
       },
       "controlPoints": [],
       "heading": {
         "type": "constant",
         "reverse": false,
-        "degrees": 270,
-        "startDeg": 270,
-        "endDeg": 270,
+        "degrees": 90,
+        "startDeg": 90,
+        "endDeg": 90,
         "piecewiseHeading": {
           "segments": [
             {
@@ -144,8 +144,8 @@
               "interpolationType": "linear",
               "reversed": false,
               "parameters": {
-                "startDeg": 270,
-                "endDeg": 270
+                "startDeg": 90,
+                "endDeg": 90
               }
             }
           ]
@@ -163,8 +163,8 @@
       "kind": "atomic",
       "id": "line-mxbc8x3u-8c2l4g",
       "endPoint": {
-        "x": 47.2411,
-        "y": 122.0456
+        "x": 46.2411,
+        "y": 131.1066
       },
       "controlPoints": [],
       "heading": {
@@ -200,8 +200,8 @@
       "kind": "atomic",
       "id": "line-mxbc9dby-di0npw",
       "endPoint": {
-        "x": 45.8295,
-        "y": 131.1066
+        "x": 17.4459,
+        "y": 95.3775
       },
       "controlPoints": [],
       "heading": {
@@ -237,30 +237,13 @@
       "kind": "atomic",
       "id": "line-mxbc9yci-u33z72",
       "endPoint": {
-        "x": 52.5847,
-        "y": 122.3472
+        "x": 8.9231,
+        "y": 95.3354
       },
       "controlPoints": [],
       "heading": {
-        "type": "constant",
-        "reverse": false,
-        "degrees": 90,
-        "startDeg": 90,
-        "endDeg": 90,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 90,
-                "endDeg": 90
-              }
-            }
-          ]
-        }
+        "type": "tangential",
+        "reverse": true
       },
       "color": "#59a14f",
       "locked": false,
@@ -269,63 +252,6 @@
       "waitBeforeName": "",
       "waitAfterName": "",
       "name": "Path 8"
-    },
-    {
-      "kind": "atomic",
-      "id": "line-mxbca66v-duc5c1",
-      "endPoint": {
-        "x": 51.6117,
-        "y": 102.3754
-      },
-      "controlPoints": [],
-      "heading": {
-        "type": "tangential",
-        "reverse": false
-      },
-      "color": "#b07aa1",
-      "locked": false,
-      "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": "",
-      "name": "Path 9"
-    },
-    {
-      "kind": "atomic",
-      "id": "line-mxbcac8q-uczmez",
-      "endPoint": {
-        "x": 8.9417,
-        "y": 99.973
-      },
-      "controlPoints": [],
-      "heading": {
-        "type": "constant",
-        "reverse": false,
-        "degrees": 0,
-        "startDeg": 0,
-        "endDeg": 0,
-        "piecewiseHeading": {
-          "segments": [
-            {
-              "startProgress": 0,
-              "endProgress": 1,
-              "interpolationType": "linear",
-              "reversed": false,
-              "parameters": {
-                "startDeg": 0,
-                "endDeg": 0
-              }
-            }
-          ]
-        }
-      },
-      "color": "#e15759",
-      "locked": false,
-      "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": "",
-      "name": "Path 10"
     }
   ],
   "shapes": [
@@ -522,14 +448,6 @@
     {
       "kind": "path",
       "lineId": "line-mxbc9yci-u33z72"
-    },
-    {
-      "kind": "path",
-      "lineId": "line-mxbca66v-duc5c1"
-    },
-    {
-      "kind": "path",
-      "lineId": "line-mxbcac8q-uczmez"
     }
   ],
   "fieldPoints": [],
