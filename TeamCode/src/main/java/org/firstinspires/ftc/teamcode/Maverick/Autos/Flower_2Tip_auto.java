@@ -55,7 +55,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double SHIMMY_IN = 2.0;       // top flower: slide this far to the robot's RIGHT and back while intaking
                                               // (negative = left first)
     // Top-flower volley only (it was shooting high and left):
-    public static double TOP_FLOWER_RPM_TRIM = -120.0;        // rpm added to the shot speed (negative = lower)
+    public static double MID_VOLLEY_LEFT_IN = 1.8;   // top-flower volley: halfway through, move this far LEFT
+    public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
+    public static double TOP_FLOWER_RPM_TRIM = -87.0;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -6.2;   // turret aim (negative = more RIGHT, + = left)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
@@ -171,7 +173,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     shooter.flywheelBias += TOP_FLOWER_RPM_TRIM;
                     shooter.turretBias += Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
                 }),
-                revAndShoot(),
+                revAndShootWithStepLeft(),   // halfway: pause feed, move 1 in left, finish the volley
                 instant(() -> {
                     shooter.flywheelBias = normalFlywheelBias;
                     shooter.turretBias = normalTurretBias;
@@ -358,6 +360,53 @@ public class Flower_2Tip_auto extends LinearOpMode {
      */
     private Command revAndShoot() {
         return revAndShoot(SHOOT_S);
+    }
+
+    /**
+     * Top-flower volley: same as revAndShoot, but halfway through the feed it pauses the transfer (gate
+     * stays open, flywheel stays revved), moves the robot MID_VOLLEY_LEFT_IN to its LEFT, then feeds the
+     * rest once the move is done.
+     */
+    private Command revAndShootWithStepLeft() {
+        double half = SHOOT_S / 2.0;
+        return sequential(
+                instant(() -> {
+                    shooter.startShooter();
+                    intake.setState(Intake.State.OFF);
+                    transfer.setState(Transfer.State.REVERSING);
+                    revTimer.reset();
+                    volleyStep = "unjam + rev";
+                }),
+                waitMs(ms(UNJAM_S)),
+                instant(() -> {
+                    transfer.setState(Transfer.State.OFF);
+                    volleyStep = "rev: waiting for flywheel";
+                }),
+                waitUntil(() -> flywheelReady() || revTimer.seconds() >= REV_MAX_S),
+                instant(() -> {
+                    feed();
+                    volleyStep = "SHOOTING (1st half)";
+                }),
+                waitMs(ms(half)),
+                // pause feeding: transfer + intake stop, gate stays open, flywheel keeps spinning
+                instant(() -> {
+                    intake.setState(Intake.State.OFF);
+                    transfer.setState(Transfer.State.HOLD_OPEN);
+                    follower.hold(shimmyPose(follower.pose(), -MID_VOLLEY_LEFT_IN));   // negative = left
+                    volleyStep = "paused: moving left";
+                }),
+                waitMs(ms(MID_VOLLEY_MOVE_S)),
+                instant(() -> {
+                    feed();   // gate is already open, so it resumes pushing right away
+                    volleyStep = "SHOOTING (2nd half)";
+                }),
+                waitMs(ms(half)),
+                instant(() -> {
+                    ballPathOff();
+                    shooter.idleShooter();
+                    volleyStep = "-";
+                })
+        );
     }
 
     private Command revAndShoot(double shootSeconds) {
