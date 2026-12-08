@@ -87,7 +87,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private static final double[][] RED_POSES = {
             {55.1767, 8.2058, 180},         // start (robot placed facing left)
             {18.5411, 46.7025, 180},        // path1
-            {12.3896, 46.5972, 180},        // point2
+            {10.8896, 46.5972, 180},        // point2  (first flower: Pedro's 12.3896 - 1.5 in closer)
             {28.6094, 46.941, -178.7859},   // point3
             {29.4968, 118.8584, -90.707},   // point4
             {46.6237, 125.9561, 90},        // point5  (shoot here)
@@ -147,10 +147,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 waitMs(ms(INTAKE_S)),
                 instant(this::holdBalls),   // transfer stops so the balls don't jam the gate
 
-                // ---- Shoot 4 right where path 6 ended. Drive motors OFF first: otherwise Pedro keeps
-                //      pushing toward point 6 (inside the flower) and the robot bounces back and rams
-                //      it again while shooting. ----
-                instant(follower::stop),
+                // ---- Shoot 4 right where path 6 ended. HOLD the spot the robot is at NOW (not point 6,
+                //      which is inside the flower): it stays put while shooting, without pushing back
+                //      into the flower and bouncing/ramming it again. ----
+                instant(() -> follower.hold(follower.pose())),
                 revAndShoot(),
 
                 // ---- Park ----
