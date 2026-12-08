@@ -36,8 +36,9 @@ import java.util.List;
  * all until the flower has had FLOWER_CLEAR_S to come down, so nothing can aim into it.
  * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev 1 s, shoot 4 preloads.
  * Path 1, intake on, path 2, intake INTAKE_S (intake stays on).
- * Paths 3-5, hold position, then aim + rev + shoot 4.
- * Intake on, path 6 into the top flower, intake INTAKE_S, hold position, then aim + rev + shoot 4.
+ * Paths 3-5, hold position, then aim + rev + shoot 4, and DON'T stop: shooter, gate, transfer, intake stay on.
+ * Path 6 into the top flower still shooting, so balls go straight through as they're intaked (INTAKE_S),
+ * then hold position and the half-and-half (pause halfway, move left, feed the rest).
  * Paths 7-8: park. At PARK_AT_S, anything still running is dropped and it parks directly.
  */
 @Autonomous(name = "Flower_2Tip_auto", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
@@ -54,7 +55,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
     public static double SHIMMY_IN = 2.0;       // top flower: slide this far to the robot's RIGHT and back while intaking
                                               // (negative = left first)
-    // Top-flower volley only (it was shooting high and left):
+    // Top-flower volley only (it was shooting high and left):  
     public static double MID_VOLLEY_LEFT_IN = 2;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
     public static double TOP_FLOWER_RPM_TRIM = -75.87;        // rpm added to the shot speed (negative = lower)
@@ -149,31 +150,31 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 followOrTimeout(path4()),
                 followOrTimeout(path5()),
                 instant(() -> follower.hold(follower.pose())),
-                revAndShoot(),
+                revAndShoot(SHOOT_S, true),   // true = DON'T stop: flywheel, gate, transfer, intake stay on
 
-                // ---- Intake on, path 6 into the top flower, intake INTAKE_S ----
-                instant(this::startIntaking),
+                // ---- Still shooting: path 6 into the top flower. The gate stays open and the transfer
+                //      keeps feeding, so every ball the intake pulls in goes straight into the flywheel. ----
+                instant(() -> volleyStep = "SHOOTING while driving into the top flower"),
                 followOrTimeout(path6()),
+                // At the top flower now: its trims (it was shooting high and left), for this spot ONLY.
+                instant(() -> {
+                    normalFlywheelBias = shooter.flywheelBias;
+                    normalTurretBias = shooter.turretBias;
+                    shooter.flywheelBias += TOP_FLOWER_RPM_TRIM;
+                    shooter.turretBias += Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
+                    volleyStep = "SHOOTING while intaking at the top flower";
+                }),
                 // Shimmy while intaking (flower grabber down): SHIMMY_IN to the robot's right, then back
                 // to point 6. Both targets are at point 6's depth, so it keeps pushing into the flower.
                 instant(() -> follower.hold(shimmyPose(point6, SHIMMY_IN))),
                 waitMs(ms(SHIMMY_LEG_S)),
                 instant(() -> follower.hold(point6)),
                 waitMs(ms(Math.max(0.0, INTAKE_S - SHIMMY_LEG_S))),   // rest of the intake time
-                instant(this::holdBalls),   // transfer stops so the balls don't jam the gate
 
-                // ---- Shoot 4 right where path 6 ended. HOLD the spot the robot is at NOW (not point 6,
-                //      which is inside the flower): it stays put while shooting, without pushing back
-                //      into the flower and bouncing/ramming it again. Shooter starts only AFTER the hold. ----
+                // ---- HOLD the spot the robot is at NOW (not point 6, which is inside the flower), then the
+                //      half-and-half: keep feeding, pause halfway + move left, feed the rest. No re-rev. ----
                 instant(() -> follower.hold(follower.pose())),
-                // This volley was going high and left: less rpm and aim a bit right, for it ONLY.
-                instant(() -> {
-                    normalFlywheelBias = shooter.flywheelBias;
-                    normalTurretBias = shooter.turretBias;
-                    shooter.flywheelBias += TOP_FLOWER_RPM_TRIM;
-                    shooter.turretBias += Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
-                }),
-                revAndShootWithStepLeft(),   // halfway: pause feed, move 1 in left, finish the volley
+                shootHalfAndHalf(),
                 instant(() -> {
                     shooter.flywheelBias = normalFlywheelBias;
                     shooter.turretBias = normalTurretBias;
@@ -363,29 +364,17 @@ public class Flower_2Tip_auto extends LinearOpMode {
     }
 
     /**
-     * Top-flower volley: same as revAndShoot, but halfway through the feed it pauses the transfer (gate
-     * stays open, flywheel stays revved), moves the robot MID_VOLLEY_LEFT_IN to its LEFT, then feeds the
-     * rest once the move is done.
+     * Top-flower volley. The shooter is ALREADY on and feeding (it never stopped after volley 2), so there
+     * is no unjam or re-rev: it keeps feeding, halfway pauses the transfer (gate stays open, flywheel stays
+     * revved at the locked speed), moves the robot MID_VOLLEY_LEFT_IN to its LEFT, then feeds the rest.
      */
-    private Command revAndShootWithStepLeft() {
+    private Command shootHalfAndHalf() {
         double half = SHOOT_S / 2.0;
         return sequential(
                 instant(() -> {
-                    shooter.startShooter();
-                    intake.setState(Intake.State.OFF);
-                    transfer.setState(Transfer.State.REVERSING);
-                    revTimer.reset();
-                    volleyStep = "unjam + rev";
-                }),
-                waitMs(ms(UNJAM_S)),
-                instant(() -> {
-                    transfer.setState(Transfer.State.OFF);
-                    volleyStep = "rev: waiting for flywheel";
-                }),
-                waitUntil(() -> flywheelReady() || revTimer.seconds() >= REV_MAX_S),
-                instant(() -> {
-                    shooter.lockShotRpm();   // keep this exact speed for the whole volley, even after the move
-                    feed();
+                    shooter.startShooter();   // already on; just in case
+                    shooter.lockShotRpm();    // keep this exact speed for the whole volley, even after the move
+                    feed();                   // already feeding; gate stays open
                     volleyStep = "SHOOTING (1st half)";
                 }),
                 waitMs(ms(half)),
@@ -412,6 +401,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
     }
 
     private Command revAndShoot(double shootSeconds) {
+        return revAndShoot(shootSeconds, false);
+    }
+
+    /** keepOn = true: after shootSeconds, leave the flywheel, gate, transfer and intake all running. */
+    private Command revAndShoot(double shootSeconds, boolean keepOn) {
         return sequential(
                 instant(() -> {
                     shooter.startShooter();
@@ -432,6 +426,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 }),
                 waitMs(ms(shootSeconds)),
                 instant(() -> {
+                    if (keepOn) return;   // keep shooting: nothing turns off
                     ballPathOff();
                     shooter.idleShooter();
                     volleyStep = "-";
