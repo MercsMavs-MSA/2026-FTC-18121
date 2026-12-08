@@ -48,17 +48,17 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double REV_MAX_S = 1.13;    // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
-    public static double SHOOT_S = 4.19;   // gate open + transfer on: all 4 balls
+    public static double SHOOT_S = 4.1;   // gate open + transfer on: all 4 balls
     public static double PRELOAD_SHOOT_S = 3.95;   // first volley only: it was leaving the 4th preload behind
-    public static double INTAKE_S = 2.03;  // intake time at the flower
+    public static double INTAKE_S = 2.12;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
     public static double SHIMMY_IN = 2.0;       // top flower: slide this far to the robot's RIGHT and back while intaking
                                               // (negative = left first)
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = 1.8;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -87.0;        // rpm added to the shot speed (negative = lower)
-    public static double TOP_FLOWER_TURRET_TRIM_DEG = -6.2;   // turret aim (negative = more RIGHT, + = left)
+    public static double TOP_FLOWER_RPM_TRIM = -95.0;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_TURRET_TRIM_DEG = -6.7;   // turret aim (negative = more RIGHT, + = left)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
 
@@ -384,6 +384,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 }),
                 waitUntil(() -> flywheelReady() || revTimer.seconds() >= REV_MAX_S),
                 instant(() -> {
+                    shooter.lockShotRpm();   // keep this exact speed for the whole volley, even after the move
                     feed();
                     volleyStep = "SHOOTING (1st half)";
                 }),
@@ -403,6 +404,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 waitMs(ms(half)),
                 instant(() -> {
                     ballPathOff();
+                    shooter.unlockShotRpm();
                     shooter.idleShooter();
                     volleyStep = "-";
                 })

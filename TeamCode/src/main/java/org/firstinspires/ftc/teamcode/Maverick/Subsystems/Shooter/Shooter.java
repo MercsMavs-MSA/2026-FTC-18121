@@ -102,8 +102,22 @@ public class Shooter {
 
     /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
     public double shotRpm() {
+        if (!Double.isNaN(lockedRpm)) return lockedRpm;
         if (USE_SHOT_MAP && calculatedShot != null) return calculatedShot.rpm;
         return farShot ? FAR_RPM : CLOSE_RPM;
+    }
+
+    private double lockedRpm = Double.NaN;
+
+    /** Freeze the shot speed at what it is now, so moving the robot doesn't change it. */
+    public void lockShotRpm() {
+        lockedRpm = Double.NaN;   // read the live value, not an old lock
+        lockedRpm = shotRpm();
+    }
+
+    /** Back to the shot map / CLOSE / FAR speed. */
+    public void unlockShotRpm() {
+        lockedRpm = Double.NaN;
     }
 
     public void toggleShotSpeed() {
