@@ -38,7 +38,7 @@ public class Transfer {
     // 2. WAIT: transfer off until FEED_DELAY_MS, so the gate finishes moving out of the way.
     public static double FEED_DELAY_MS = 450.0;     // must be >= BACKOFF_MS (if not, feeding starts right after the back-off)
     // 3. FEED: push the pollen into the shooter.
-    public static double FEED_POWER = 0.55;
+    public static double FEED_POWER = 0.725;   // was 0.55; too fast and balls come in before the flywheel recovers
 
     // When feeding stops, keep the gate open and the transfer pushing this long first, so a ball that is
     // halfway through goes into the flywheel instead of the gate closing on it and jamming. 0 = close at once.

@@ -15,14 +15,14 @@ public class ShooterCalculator {
     public static final double TURRET_MIN_RAD = Math.toRadians(TURRET_MIN_DEG);
     public static final double TURRET_MAX_RAD = Math.toRadians(TURRET_MAX_DEG);
     public static final double TURRET_ZERO_OFFSET_RAD = Math.toRadians(TURRET_ZERO_OFFSET_DEG);
-    public static final double LIMIT_TOLERANCE_RAD = Math.toRadians(1.9);
+    public static final double LIMIT_TOLERANCE_RAD = Math.toRadians(1.766);
 
     public static final double TARGET_HALF_WIDTH_IN = 10.0;
     public static final double BALL_RADIUS_IN = 1.4;
 
     public static final double MinusCloseShotMap = 82;
-    public static final double MinusMedShotMap = 119.5;
-    public static final double MinusFarShotMap = 107.3;
+    public static final double MinusMedShotMap = 126.5;
+    public static final double MinusFarShotMap = 118.3;
 
     // ===== SHOT MAP: { distance to the target (in), flywheel speed (TRUE wheel rpm) } =====
     // Linear interpolation between rows; below the first row / above the last, the end value is used.

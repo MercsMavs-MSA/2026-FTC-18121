@@ -56,7 +56,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 29.6;
+    public static double PARK_AT_S = 29.9;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
@@ -91,7 +91,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
             {28.6094, 46.941, 178.995},     // point3
             {29.4968, 118.8584, -90.707},   // point4
             {49.0935, 119.3699, 90},        // point5  (shoot here)
-            {46.2411, 131.1066, 90},        // point6  (top flower: Pedro's 129.1066 + 2 in closer; intake, then shoot from here)
+            {46.6527, 132.3124, 90},        // point6  (top flower: intake, then shoot from here)
             {17.4459, 95.3775, 90},         // point7  (park, step 1)
             {8.9231, 95.3354, 0.283},       // point8  (park)
     };
