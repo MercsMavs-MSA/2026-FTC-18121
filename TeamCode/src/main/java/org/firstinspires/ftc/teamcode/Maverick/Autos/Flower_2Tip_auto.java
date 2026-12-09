@@ -58,7 +58,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -75.87;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_RPM_TRIM = -96.00;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
@@ -107,8 +107,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
             {29.4968, 118.8584, 89.293},    // point4  (path 4 now drives FORWARD: tangent)
             {49.0935, 119.3699, 90},        // point5  (shoot here)
             {46.6527, 132.3124, 90},        // point6  (top flower: intake, then shoot from here)
-            {17.4459, 95.3775, 90},         // point7  (park, step 1)
-            {8.9231, 95.3354, 0.283},       // point8  (park)
+            {17.6517, 101.3463, 90},        // point7  (park, step 1)
+            {10.3638, 100.8925, 3.5626},    // point8  (park)
     };
 
     private Pose start, path1, point2, point3, point4, point5, point6, point7, point8;
