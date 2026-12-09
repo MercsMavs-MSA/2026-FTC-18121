@@ -21,8 +21,8 @@ public class ShooterCalculator {
     public static final double BALL_RADIUS_IN = 1.4;
 
     public static final double MinusCloseShotMap = 82;
-    public static final double MinusMedShotMap = 137.5;
-    public static final double MinusFarShotMap = 130.5;
+    public static final double MinusMedShotMap = 147.5;
+    public static final double MinusFarShotMap = 145.5;
 
     // ===== SHOT MAP: { distance to the target (in), flywheel speed (TRUE wheel rpm) } =====
     // Linear interpolation between rows; below the first row / above the last, the end value is used.
