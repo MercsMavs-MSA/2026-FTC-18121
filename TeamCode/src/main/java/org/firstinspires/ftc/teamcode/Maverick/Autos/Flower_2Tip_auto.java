@@ -42,7 +42,7 @@ import java.util.List;
  * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev 1 s, shoot 4 preloads.
  * Path 1, intake on, path 2, intake INTAKE_S (intake stays on).
  * Paths 3-5, flywheel charging during paths 4-5, hold + settle POINT5_SETTLE_S, shoot 4, and DON'T stop: shooter, gate,
- * transfer, intake stay on. Path 6 into the top flower still shooting, shimmy, keep shooting while intaking,
+ * transfer, intake stay on. Path 6 into the top flower still shooting, keep shooting while intaking,
  * then hold position and the half-and-half (pause halfway, move left, feed the rest at max transfer).
  * Paths 7-8: park. At PARK_AT_S, anything still running is dropped and it parks directly.
  */
@@ -60,12 +60,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double POINT5_SHOOT_S = 4.06;     // 2. end of path 5: the 4 first-flower balls (then it
                                                      //    stays on and keeps feeding into the top flower)
     // Top flower: the 4 balls from this flower, in three periods:
-    public static double TOP_INTAKE_SHOOT_S = 3.0;   // 3. after the shimmy: feeding WHILE still intaking
+    public static double TOP_INTAKE_SHOOT_S = 3.0;   // 3. at the top flower: feeding WHILE still intaking
     public static double TOP_FIRST_HALF_S = 2.5;     // 4. half-and-half: before the move left
     public static double TOP_SECOND_HALF_S = 3;    // 5. half-and-half: after the move left
     public static double TOP_SECOND_HALF_FEED_POWER = 0.75;   // transfer power for period 5 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
+    // ===== Shimmy at both flowers: ONE switch. Off = no shimmy anywhere, and no time spent on it. =====
+    public static boolean SHIMMY = false;
     public static double SHIMMY_IN = 3.3;       // top flower: slide this far to the robot's RIGHT and back while intaking
                                               // (negative = left first)
     // Top-flower volley only (it was shooting high and left):
@@ -74,19 +76,17 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double TOP_FLOWER_RPM_TRIM = -40.00;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
-    public static double POINT5_TURRET_TRIM_DEG = -9.5;   // turret aim (negative = more RIGHT, + = left)
+    public static double POINT5_TURRET_TRIM_DEG = -6;   // turret aim (negative = more RIGHT, + = left)
     public static double POINT5_RPM_TRIM = -40.00;           // rpm added to the shot speed (negative = lower)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
-    // First flower (path 2) shimmy, separate from the top one so each can be tuned on its own:
-    public static boolean FIRST_SHIMMY = true;      // false = no shimmy at the first flower
     public static double FIRST_SHIMMY_IN = 2.0;     // slide this far to the robot's RIGHT and back (negative = left)
     public static double FIRST_SHIMMY_LEG_S = 0.3;  // time spent on the shimmied-over side before coming back
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 30;
+    public static double PARK_AT_S = 28.85;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
@@ -159,12 +159,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 followOrTimeout(path1()),
                 instant(this::startIntaking),
                 followOrTimeout(path2()),
-                // Shimmy while intaking: FIRST_SHIMMY_IN to the robot's right, then back to point 2. Both
+                // Shimmy (only if SHIMMY): FIRST_SHIMMY_IN to the robot's right, then back to point 2. Both
                 // targets are at point 2's depth, so it keeps pushing into the flower.
-                instant(() -> { if (FIRST_SHIMMY) follower.hold(shimmyPose(point2, FIRST_SHIMMY_IN)); }),
-                waitMs(ms(FIRST_SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)),
-                instant(() -> { if (FIRST_SHIMMY) follower.hold(point2); }),
-                waitMs(ms(Math.max(0.0, INTAKE_S - (FIRST_SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)))),   // rest of intake
+                instant(() -> { if (SHIMMY) follower.hold(shimmyPose(point2, FIRST_SHIMMY_IN)); }),
+                waitMs(ms(SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)),
+                instant(() -> { if (SHIMMY) follower.hold(point2); }),
+                waitMs(ms(Math.max(0.0, INTAKE_S - (SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)))),   // rest of intake
                 // intake roller stays on while driving so a half-in 4th ball still gets pulled in,
                 // but the transfer stops so the balls don't jam against the gate
                 instant(this::holdBalls),
@@ -215,10 +215,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     shooter.turretBias = normalTurretBias + Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
                     volleyStep = "SHOOTING while intaking at the top flower";
                 }),
-                // Shimmy while intaking + shooting (flower grabber down): SHIMMY_IN to the robot's right,
-                // then back to point 6. Both targets are at point 6's depth, so it keeps pushing in.
-                instant(() -> follower.hold(shimmyPose(point6, SHIMMY_IN))),
-                waitMs(ms(SHIMMY_LEG_S)),
+                // Shimmy (only if SHIMMY): SHIMMY_IN to the robot's right, then back to point 6.
+                // Off: no extra time, it just holds point 6 and keeps shooting while intaking.
+                instant(() -> follower.hold(SHIMMY ? shimmyPose(point6, SHIMMY_IN) : point6)),
+                waitMs(ms(SHIMMY ? SHIMMY_LEG_S : 0.0)),
                 instant(() -> follower.hold(point6)),
                 waitMs(ms(TOP_INTAKE_SHOOT_S)),   // shooting while intaking
 
