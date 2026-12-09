@@ -71,6 +71,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
     public static double TOP_FLOWER_RPM_TRIM = -40.00;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
+    // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
+    public static double POINT5_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
+    public static double POINT5_RPM_TRIM = 0;           // rpm added to the shot speed (negative = lower)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
     // First flower (path 2) shimmy, separate from the top one so each can be tuned on its own:
@@ -169,6 +172,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 //      robot's pose every loop, so they're right for point 5 when it stops. ----
                 followOrTimeout(path3()),
                 instant(() -> {
+                    // Point 5 trims: it's on the top side like the top flower, which was also aiming
+                    // too far LEFT without its trim. Applied now so the turret is already aimed on arrival.
+                    normalFlywheelBias = shooter.flywheelBias;
+                    normalTurretBias = shooter.turretBias;
+                    shooter.flywheelBias = normalFlywheelBias + POINT5_RPM_TRIM;
+                    shooter.turretBias = normalTurretBias + Math.toRadians(POINT5_TURRET_TRIM_DEG);
                     shooter.startShooter();
                     revTimer.reset();
                     volleyStep = "charging up while driving paths 4-5";
@@ -198,12 +207,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 //      keeps feeding, so every ball the intake pulls in goes straight into the flywheel. ----
                 instant(() -> volleyStep = "SHOOTING while driving into the top flower"),
                 followOrTimeout(path6()),
-                // At the top flower now: its trims (it was shooting high and left), for this spot ONLY.
+                // At the top flower now: its trims (it was shooting high and left) replace point 5's.
                 instant(() -> {
-                    normalFlywheelBias = shooter.flywheelBias;
-                    normalTurretBias = shooter.turretBias;
-                    shooter.flywheelBias += TOP_FLOWER_RPM_TRIM;
-                    shooter.turretBias += Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
+                    shooter.flywheelBias = normalFlywheelBias + TOP_FLOWER_RPM_TRIM;
+                    shooter.turretBias = normalTurretBias + Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
                     volleyStep = "SHOOTING while intaking at the top flower";
                 }),
                 // Shimmy while intaking + shooting (flower grabber down): SHIMMY_IN to the robot's right,
@@ -524,9 +531,17 @@ public class Flower_2Tip_auto extends LinearOpMode {
         drive.setCachedPose(follower.pose().x(), follower.pose().y(), follower.pose().heading());
     }
 
+    private FieldConstants.HiveState lastAimCell = null;
+
     private void updateAim() {
         FieldConstants.HiveState cell = drive.getY() < FieldConstants.FIELD_CENTER
                 ? FieldConstants.HiveState.A : FieldConstants.HiveState.B;
+        // New target CELL (bottom -> top): forget the vision correction learned on the old one, or it
+        // gets added to the new aim and pushes the first top-side shots off.
+        if (cell != lastAimCell) {
+            if (lastAimCell != null && vision != null) vision.reset();
+            lastAimCell = cell;
+        }
         double aimX = FieldConstants.aimX(ALLIANCE, cell);
         double aimY = FieldConstants.aimY(ALLIANCE, cell);
         shooter.setTarget(aimX, aimY);
