@@ -50,8 +50,8 @@ import java.util.List;
 public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
-    public static double READY_RPM = 100.0;   // start feeding once the flywheel is within this of the shot rpm
-    public static double REV_MAX_S = 1.03;    // safety: feed anyway after this long, so it can never hang
+    public static double READY_RPM = 40.0;   // start feeding once the flywheel is within this of the shot rpm
+    public static double REV_MAX_S = 1.3;    // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     // ===== Shoot times: one per shooting period (gate open + transfer feeding), each tuned on its own =====
@@ -60,9 +60,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double POINT5_SHOOT_S = 4.06;     // 2. end of path 5: the 4 first-flower balls (then it
                                                      //    stays on and keeps feeding into the top flower)
     // Top flower: the 4 balls from this flower, in three periods:
-    public static double TOP_INTAKE_SHOOT_S = 3.0;   // 3. at the top flower: feeding WHILE still intaking
-    public static double TOP_FIRST_HALF_S = 2.5;     // 4. half-and-half: before the move left
-    public static double TOP_SECOND_HALF_S = 3;    // 5. half-and-half: after the move left
+    public static double TOP_INTAKE_SHOOT_S = 2.7;   // 3. at the top flower: feeding WHILE still intaking
+    public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
+    public static double TOP_SECOND_HALF_S = 0.5;    // 5. half-and-half: after the move left
     public static double TOP_SECOND_HALF_FEED_POWER = 0.75;   // transfer power for period 5 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
