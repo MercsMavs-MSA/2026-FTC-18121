@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter;
 
+import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -8,6 +9,9 @@ import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+
+@Config   // FF_TOP_RPM etc. can be changed live from FTC Dashboard
 public class Flywheel {
 
     // GoBilda 5203 6000 rpm motor (28 encoder ticks per motor turn), 1:1 ratio.
@@ -27,9 +31,17 @@ public class Flywheel {
 
     // ===== BANG_BANG settings (true wheel rpm) =====
     public static double BANG_BAND_RPM = 90.0;   // sim: 200 held 3 quick balls within 0.5%; 0 (pure bang-bang) overshot ~4%
-    public static double FF_TOP_RPM = 5400.0;   // MEASURE: wheel rpm at full power (FULL_POWER_MODE) on a charged battery
+    public static double FF_TOP_RPM = 5400.0;   // wheel rpm at full power on a charged battery. If it's too high the wheel
+    // sits BELOW target (your graph: ~80 rpm low). Telemetry "Flywheel FF"
+    // shows the value the loop has learned: copy it here.
     public static double FF_VOLTAGE = 12.5;     // battery voltage when FF_TOP_RPM was measured
     public static double HOLD_KP = 0.0017;      // extra power per rpm below target inside the band
+
+    // Self-correcting feedforward: while the wheel is holding steady (not recovering from a ball), a steady
+    // error slowly scales the feedforward until the wheel sits ON the target. Fixes a wrong FF_TOP_RPM.
+    // 0 = off. The learned value carries over between OpModes (auto -> TeleOp) until the app restarts.
+    public static double FF_LEARN_RATE = 0.002;             // feedforward scale change per (rpm of error x second)
+    public static double LEARN_AFTER_FULL_POWER_MS = 400.0; // only learn this long after the last full-power burst
 
     // ===== HUB_PIDF settings =====
     public static boolean USE_PIDF = true;
@@ -71,6 +83,11 @@ public class Flywheel {
     private final ElapsedTime clock = new ElapsedTime();
     private final java.util.ArrayDeque<double[]> history = new java.util.ArrayDeque<>();   // {ms, rpm}
 
+    private static double ffScale = 1.0;   // learned feedforward correction (1 = FF_TOP_RPM is right)
+    private final ElapsedTime sinceFullPower = new ElapsedTime();
+    private final ElapsedTime loopTimer = new ElapsedTime();
+    private double loopMs = 0;
+
     private VoltageSensor battery = null;
     private double volts = 12.5;
     private final ElapsedTime voltTimer = new ElapsedTime();
@@ -105,6 +122,8 @@ public class Flywheel {
     }
 
     public void update() { //call every teleop loop
+        loopMs = loopTimer.milliseconds();
+        loopTimer.reset();
         rpm = shooterMotor.getVelocity() / TICKS_PER_REV * 60.0;
         if (targetRPM < lastTargetRpm - COAST_DOWN_RPM) coastingDown = true;   // target dropped a lot
         lastTargetRpm = targetRPM;
@@ -191,10 +210,16 @@ public class Flywheel {
         double power;
         if (error > BANG_BAND_RPM) {
             power = 1.0;                  // slow: full power, recover as fast as the motor can
+            sinceFullPower.reset();
         } else if (error < -BANG_BAND_RPM) {
             power = 0.0;                  // fast: coast down, never brake
-        } else{
-            power = targetRPM / FF_TOP_RPM * (FF_VOLTAGE / volts) + HOLD_KP * error;
+        } else {
+            // holding steady (not just after a ball): learn the feedforward so a steady error goes away
+            if (FF_LEARN_RATE > 0 && sinceFullPower.milliseconds() > LEARN_AFTER_FULL_POWER_MS) {
+                double dt = Math.min(loopMs, 100.0) / 1000.0;
+                ffScale = Range.clip(ffScale + FF_LEARN_RATE * error * dt, 0.6, 1.8);
+            }
+            power = ffScale * targetRPM / FF_TOP_RPM * (FF_VOLTAGE / volts) + HOLD_KP * error;
         }
         power = Range.clip(power, 0.0, 1.0);
         if (Double.isNaN(appliedPower) || Math.abs(power - appliedPower) >= 0.005 || (power == 0) != (appliedPower == 0)
@@ -226,5 +251,17 @@ public class Flywheel {
     /** Motor power we last applied (BANG_BANG / full power), 0..1. NaN-free; 0 when the hub's loop is driving. */
     public double  getAppliedPower() { return velocityMode ? 0.0 : appliedPower; }
     public double  getBatteryVolts() { return volts; }
+    public double  getLoopMs()       { return loopMs; }
+    /** The FF_TOP_RPM the loop has learned: copy it into FF_TOP_RPM. */
+    public double  getLearnedFfTopRpm() { return FF_TOP_RPM / ffScale; }
+
+    /** "Flywheel power" is worth graphing next to the speed: pinned at 1.0 while the wheel sits below
+     *  target means the target is more than the motor can do. */
+    public void addTelemetry(Telemetry telemetry) {
+        telemetry.addData("Flywheel power", "%.2f", getAppliedPower());
+        telemetry.addData("Flywheel FF", "learned FF_TOP_RPM %.0f (set %.0f) | battery %.1f V",
+                getLearnedFfTopRpm(), FF_TOP_RPM, volts);
+        telemetry.addData("Loop time", "%.0f ms", loopMs);
+    }
 
 }

@@ -44,7 +44,7 @@ public class Shooter {
 
     public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
-    private double aimCorrectionRad = 0.5;   // from Vision
+    private double aimCorrectionRad = 0.0;   // from Vision (set every loop by setAimCorrection; 0 = no correction)
 
     private final Flywheel flywheel;
     private final Turret turret;
@@ -194,5 +194,6 @@ public class Shooter {
         telemetry.addData("Flywheel Speed", flywheel.getRpm());
         telemetry.addData("Flywheel Target", flywheel.getTargetRpm());
         telemetry.addData("At speed", readyToFire());
+        flywheel.addTelemetry(telemetry);   // power, learned FF_TOP_RPM, battery, loop time
     }
 }
