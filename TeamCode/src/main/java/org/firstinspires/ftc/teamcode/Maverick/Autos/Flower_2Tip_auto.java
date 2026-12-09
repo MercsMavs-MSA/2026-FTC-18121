@@ -62,7 +62,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double POINT5_SHOOT_S = 4.06;     // 2. end of path 5: the 4 first-flower balls (then it
                                                      //    stays on and keeps feeding into the top flower)
     // Top flower: the 4 balls from this flower, in three periods:
-    public static double TOP_INTAKE_SHOOT_S = 2.7;   // 3. at the top flower: feeding WHILE still intaking
+    public static double TOP_INTAKE_SHOOT_S = 4;   // 3. at the top flower: feeding WHILE still intaking
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
     public static double TOP_SECOND_HALF_S = 0.5;    // 5. half-and-half: after the move left
     public static double TOP_SECOND_HALF_FEED_POWER = 0.75;   // transfer power for period 5 only (1.0 = max)
@@ -75,7 +75,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -60.00;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_RPM_TRIM = -74.67;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
