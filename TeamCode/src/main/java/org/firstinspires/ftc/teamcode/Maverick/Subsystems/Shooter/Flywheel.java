@@ -31,10 +31,10 @@ public class Flywheel {
 
     // ===== BANG_BANG settings (true wheel rpm) =====
     public static double BANG_BAND_RPM = 90.0;   // sim: 200 held 3 quick balls within 0.5%; 0 (pure bang-bang) overshot ~4%
-    public static double FF_TOP_RPM = 5400.0;   // wheel rpm at full power on a charged battery. If it's too high the wheel
+    public static double FF_TOP_RPM = 4230;   // wheel rpm at full power on a charged battery. If it's too high the wheel
     // sits BELOW target (your graph: ~80 rpm low). Telemetry "Flywheel FF"
     // shows the value the loop has learned: copy it here.
-    public static double FF_VOLTAGE = 12.5;     // battery voltage when FF_TOP_RPM was measured
+    public static double FF_VOLTAGE = 12.45;     // battery voltage when FF_TOP_RPM was measured
     public static double HOLD_KP = 0.0017;      // extra power per rpm below target inside the band
 
     // Self-correcting feedforward: while the wheel is holding steady (not recovering from a ball), a steady
