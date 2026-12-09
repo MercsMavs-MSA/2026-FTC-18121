@@ -100,6 +100,18 @@ public class Transfer {
         gateToggledOpen = open;
     }
 
+    private double feedPowerOverride = Double.NaN;   // NaN = use FEED_POWER
+
+    /** FEEDING uses this power instead of FEED_POWER until clearFeedPower() (autos: one volley only). */
+    public void setFeedPower(double power) {
+        feedPowerOverride = power;
+    }
+
+    /** Back to FEED_POWER. */
+    public void clearFeedPower() {
+        feedPowerOverride = Double.NaN;
+    }
+
     public boolean isGateOpen() {
         return gateOpen;
     }
@@ -123,7 +135,8 @@ public class Transfer {
                 open = true;               // feeding opens the gate so pollen flows into the flywheel
                 break;
             case FEEDING:
-                power = FEED_POWER;   // the back-off / wait phases below override this at the start
+                // the back-off / wait phases below override this at the start
+                power = Double.isNaN(feedPowerOverride) ? FEED_POWER : feedPowerOverride;
                 open = true;
                 gateToggledOpen = false;   // the gate closes again when feeding stops
                 break;

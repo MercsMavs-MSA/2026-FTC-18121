@@ -48,7 +48,7 @@ import java.util.List;
 public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
-    public static double READY_RPM = 150.0;   // start feeding once the flywheel is within this of the shot rpm
+    public static double READY_RPM = 100.0;   // start feeding once the flywheel is within this of the shot rpm
     public static double REV_MAX_S = 1.03;    // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
@@ -57,7 +57,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top flower: all 8 balls (4 held from the first flower + 4 from this one), in three periods:
     public static double TOP_INTAKE_SHOOT_S = 3.0;   // 2. feeding WHILE still intaking from the flower
     public static double TOP_FIRST_HALF_S = 2.5;     // 3. half-and-half: before the move left
-    public static double TOP_SECOND_HALF_S = 2.5;    // 4. half-and-half: after the move left
+    public static double TOP_SECOND_HALF_S = 3;    // 4. half-and-half: after the move left
+    public static double TOP_SECOND_HALF_FEED_POWER = 1.0;   // transfer power for period 4 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
     public static double SHIMMY_IN = 3.3;       // top flower: slide this far to the robot's RIGHT and back while intaking
@@ -65,7 +66,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -96.00;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_RPM_TRIM = -80.00;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
@@ -418,12 +419,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 }),
                 waitMs(ms(MID_VOLLEY_MOVE_S)),
                 instant(() -> {
+                    transfer.setFeedPower(TOP_SECOND_HALF_FEED_POWER);   // 2nd half only: transfer at max
                     feed();   // gate is already open, so it resumes pushing right away
                     volleyStep = "SHOOTING (2nd half)";
                 }),
                 waitMs(ms(TOP_SECOND_HALF_S)),
                 instant(() -> {
                     ballPathOff();
+                    transfer.clearFeedPower();   // back to FEED_POWER
                     shooter.unlockShotRpm();
                     shooter.idleShooter();
                     volleyStep = "-";
