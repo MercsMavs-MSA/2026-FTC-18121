@@ -1,9 +1,14 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter;
 
+import com.acmerobotics.dashboard.config.Config;
+import com.bylazar.configurables.annotations.Configurable;
+
 /**
  * Where the turret must point to hit the target, from the robot pose, and the shot-map flywheel speed for
  * that distance. Shooter.USE_SHOT_MAP picks the shot map or the two constant speeds (CLOSE_RPM / FAR_RPM).
  */
+@Configurable   // Panels: the shot map modifiers below show up under Configurables
+@Config         // FTC Dashboard: same
 public class ShooterCalculator {
     public static final double TURRET_OFFSET_FORWARD_IN = -2.71;
     public static final double TURRET_OFFSET_LEFT_IN = 0.0;
@@ -20,27 +25,41 @@ public class ShooterCalculator {
     public static final double TARGET_HALF_WIDTH_IN = 10.0;
     public static final double BALL_RADIUS_IN = 1.4;
 
-    public static final double MinusCloseShotMap = 82;
-    public static final double MinusMedShotMap = 152.5;
-    public static final double MinusFarShotMap = 150.5;
+    // ===== SHOT MAP MODIFIERS: rpm taken off each band of the shot map. Editable live in Panels
+    //       (Configurables) and FTC Dashboard; a change takes effect on the next loop. =====
+    public static double MinusCloseShotMap = 82;     // rows 24-48 in
+    public static double MinusMedShotMap = 152.5;    // rows 60-96 in
+    public static double MinusFarShotMap = 150.5;    // rows 108-132 in
 
-    // ===== SHOT MAP: { distance to the target (in), flywheel speed (TRUE wheel rpm) } =====
+    // ===== SHOT MAP: { distance to the target (in), BASE flywheel speed (TRUE wheel rpm), band } =====
+    // band: 0 = close (minus MinusCloseShotMap), 1 = medium (MinusMedShotMap), 2 = far (MinusFarShotMap).
     // Linear interpolation between rows; below the first row / above the last, the end value is used.
     // Rows must be in order of distance. Keep speeds under Flywheel.MAX_RPM (4000).
-    // PLACEHOLDER values that bracket the tuned constant speeds (CLOSE 3250, FAR 3600): tune each row
-    // with ShotCalibration (telemetry "Distance" shows the distance to use).
+    // Tune each row with ShotCalibration (telemetry "Distance" shows the distance to use).
     public static final double[][] SHOT_TABLE = {
-            {  24, 3150-MinusCloseShotMap },
-            {  36, 3250-MinusCloseShotMap },
-            {  48, 3300-MinusCloseShotMap },
-            {  60, 3400-MinusMedShotMap },
-            {  72, 3500-MinusMedShotMap },
-            {  84, 3600-MinusMedShotMap },
-            {  96, 3675-MinusMedShotMap },
-            { 108, 3775-MinusFarShotMap },
-            { 120, 3900-MinusFarShotMap },
-            { 132, 4065-MinusFarShotMap },
+            {  24, 3150, 0 },
+            {  36, 3250, 0 },
+            {  48, 3300, 0 },
+            {  60, 3400, 1 },
+            {  72, 3500, 1 },
+            {  84, 3600, 1 },
+            {  96, 3675, 1 },
+            { 108, 3775, 2 },
+            { 120, 3900, 2 },
+            { 132, 4065, 2 },
     };
+
+    /** The shot map with the CURRENT modifiers applied: { distance, rpm } rows. */
+    public static double[][] shotTable() {
+        double[][] t = new double[SHOT_TABLE.length][2];
+        for (int i = 0; i < SHOT_TABLE.length; i++) {
+            int band = (int) SHOT_TABLE[i][2];
+            double minus = band == 0 ? MinusCloseShotMap : band == 1 ? MinusMedShotMap : MinusFarShotMap;
+            t[i][0] = SHOT_TABLE[i][0];
+            t[i][1] = SHOT_TABLE[i][1] - minus;
+        }
+        return t;
+    }
 
     public ShooterCalculator() {}
 
@@ -86,7 +105,7 @@ public class ShooterCalculator {
         // How far off the aim can be and still go in: the opening's half width minus the ball radius.
         double tolerance = Math.atan2(Math.max(0.0, halfWidthIn - ballRadiusIn), Math.max(distance, 1.0));
 
-        double rpm = rpmAt(SHOT_TABLE, distance);
+        double rpm = rpmAt(shotTable(), distance);   // modifiers read live every loop
         boolean inTableRange = SHOT_TABLE.length > 0
                 && distance >= SHOT_TABLE[0][0] && distance <= SHOT_TABLE[SHOT_TABLE.length - 1][0];
 

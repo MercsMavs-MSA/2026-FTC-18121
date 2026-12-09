@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter;
 
 import com.acmerobotics.dashboard.config.Config;
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -13,6 +14,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  *   false: one of two constant speeds, CLOSE_RPM (default) or FAR_RPM. Back toggles between them (Robot.java).
  */
 @Config
+@Configurable   // Panels: USE_SHOT_MAP, CLOSE_RPM / FAR_RPM, IDLE_RPM, ... editable live
 public class Shooter {
 
     public enum ShooterState {

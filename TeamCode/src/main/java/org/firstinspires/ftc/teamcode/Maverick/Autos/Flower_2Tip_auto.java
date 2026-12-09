@@ -15,6 +15,7 @@ import com.pedropathing.ivy.CommandBuilder;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.bylazar.telemetry.PanelsTelemetry;
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -46,6 +47,7 @@ import java.util.List;
  * then hold position and the half-and-half (pause halfway, move left, feed the rest at max transfer).
  * Paths 7-8: park. At PARK_AT_S, anything still running is dropped and it parks directly.
  */
+@Configurable   // Panels: every tuning value below (trims, shoot times, ...) is editable live
 @Autonomous(name = "Flower_2Tip_auto", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
 public class Flower_2Tip_auto extends LinearOpMode {
 
