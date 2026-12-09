@@ -28,6 +28,8 @@ import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Intake.Intake;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Shooter;
+import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.ShooterCalculator;
+import org.firstinspires.ftc.teamcode.Maverick.PanelsDrawing;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Vision.Vision;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Transfer.Transfer;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
@@ -72,7 +74,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double TOP_FLOWER_RPM_TRIM = -40.00;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
-    public static double POINT5_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
+    public static double POINT5_TURRET_TRIM_DEG = -9.5;   // turret aim (negative = more RIGHT, + = left)
     public static double POINT5_RPM_TRIM = -40.00;           // rpm added to the shot speed (negative = lower)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
@@ -243,6 +245,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         Scheduler.reset();
         // Same as TeleOp: every telemetry line also goes to FTC Dashboard and Panels.
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry(), PanelsTelemetry.INSTANCE.getFtcTelemetry());
+        PanelsDrawing.init();   // robot pose on the Panels Field widget
 
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
@@ -265,9 +268,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
             telemetry.addData("Start pose", "(%.1f, %.1f, %.0f deg)",
                     start.x(), start.y(), Math.toDegrees(start.heading()));
             telemetry.addData("Status", "Ready - press START");
+            PanelsDrawing.draw(start.x(), start.y(), start.heading(), Double.NaN, Double.NaN, Double.NaN);   // start pose
             telemetry.update();
         }
         if (isStopRequested()) return;
+        PanelsDrawing.init();   // clear the INIT drawing's trail (alliance switching moved the start pose)
 
         buildPoses();
         follower.setPose(start);
@@ -333,6 +338,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
             if (flowerClear) shooter.addTelemetry(telemetry);
             intake.addTelemetry(telemetry);
             transfer.addTelemetry(telemetry);
+            // Panels Field widget: robot, turret aim line, aim target, trail
+            PanelsDrawing.draw(follower.pose().x(), follower.pose().y(), follower.pose().heading(),
+                    flowerClear ? follower.pose().heading() + shooter.getTurret().getAngleRad()
+                            + ShooterCalculator.TURRET_ZERO_OFFSET_RAD : Double.NaN,
+                    lastAimX, lastAimY);
             telemetry.update();
         }
 
@@ -532,6 +542,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     }
 
     private FieldConstants.HiveState lastAimCell = null;
+    private double lastAimX = Double.NaN, lastAimY = Double.NaN;
 
     private void updateAim() {
         FieldConstants.HiveState cell = drive.getY() < FieldConstants.FIELD_CENTER
@@ -545,6 +556,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
         double aimX = FieldConstants.aimX(ALLIANCE, cell);
         double aimY = FieldConstants.aimY(ALLIANCE, cell);
         shooter.setTarget(aimX, aimY);
+        lastAimX = aimX;   // for the Panels field drawing
+        lastAimY = aimY;
 
         if (vision != null && Robot.USE_VISION) {
             vision.update(drive.getX(), drive.getY(), drive.getHeadingRad(),

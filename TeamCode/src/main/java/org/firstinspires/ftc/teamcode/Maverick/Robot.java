@@ -15,6 +15,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Intake.Intake;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Shooter;
+import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.ShooterCalculator;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Turret;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Transfer.Transfer;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Vision.Vision;
@@ -93,6 +94,7 @@ public class Robot extends OpMode {
     @Override
     public void init() {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry(), PanelsTelemetry.INSTANCE.getFtcTelemetry());
+        PanelsDrawing.init();   // robot pose on the Panels Field widget
         hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) {
             hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
@@ -224,6 +226,10 @@ public class Robot extends OpMode {
         transfer.addTelemetry(telemetry);
         if (USE_VISION && vision != null) vision.addTelemetry(telemetry);
         else telemetry.addData("Vision", "OFF (Robot.USE_VISION)");
+        // Panels Field widget: robot, turret aim line, aim target, trail
+        PanelsDrawing.draw(drive.getX(), drive.getY(), drive.getHeadingRad(),
+                drive.getHeadingRad() + shooter.getTurret().getAngleRad() + ShooterCalculator.TURRET_ZERO_OFFSET_RAD,
+                TARGET_X, TARGET_Y);
         telemetry.update();
     }
 
