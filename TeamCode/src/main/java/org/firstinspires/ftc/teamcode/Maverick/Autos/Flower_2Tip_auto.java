@@ -72,8 +72,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double TOP_FLOWER_RPM_TRIM = -40.00;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
-    public static double POINT5_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
-    public static double POINT5_RPM_TRIM = 0;           // rpm added to the shot speed (negative = lower)
+    public static double POINT5_TURRET_TRIM_DEG = -10;   // turret aim (negative = more RIGHT, + = left)
+    public static double POINT5_RPM_TRIM = -40.00;           // rpm added to the shot speed (negative = lower)
     private double normalFlywheelBias, normalTurretBias;
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
     // First flower (path 2) shimmy, separate from the top one so each can be tuned on its own:
