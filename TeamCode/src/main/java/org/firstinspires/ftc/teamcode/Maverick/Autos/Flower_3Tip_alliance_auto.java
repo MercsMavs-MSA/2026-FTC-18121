@@ -160,7 +160,13 @@ public class Flower_3Tip_alliance_auto extends LinearOpMode {
             {9.8174, 96.2661, 0},           // point7  park
     };
 
-    private Pose start, point1, point2, point3, point4, point5, point6, point7;
+    // Path 3 bends around the RED HIVE through this Bezier control point (RED field coordinates, heading
+    // not used). On a straight line from point2 to point3 the robot's corner, swinging out while it turns
+    // from 90 to 180 deg, gets within 1.3 in of the HIVE outline in 3_Tip_Us.pp.json and overlaps the
+    // HIVE's top cap as drawn on the field. Through this point it stays at least 6 in away.
+    private static final double[] RED_PATH3_CONTROL = {24.0, 107.0, 0};
+
+    private Pose start, point1, point2, point3, point4, point5, point6, point7, path3Control;
 
     /** RED uses the poses as-is; BLUE uses the field mirror (x, y, h) -> (144 - x, 144 - y, h + 180). */
     private Pose allianceAware(double[] p) {
@@ -177,6 +183,7 @@ public class Flower_3Tip_alliance_auto extends LinearOpMode {
         point5 = allianceAware(RED_POSES[5]);
         point6 = allianceAware(RED_POSES[6]);
         point7 = allianceAware(RED_POSES[7]);
+        path3Control = allianceAware(RED_PATH3_CONTROL);
     }
 
     // Autonomous routine
@@ -654,7 +661,7 @@ public class Flower_3Tip_alliance_auto extends LinearOpMode {
         return p.with(Constants.foresightConfig.brakeAtEnd.at(false));
     }
 
-    // ===== Paths (from 3_Tip_Us.pp.json) =====
+    // ===== Paths (from 3_Tip_Us.pp.json, except path 3 bends through RED_PATH3_CONTROL) =====
 
     public Path path1() {
         return Paths.line(start, point1).constant(point1);
@@ -666,7 +673,7 @@ public class Flower_3Tip_alliance_auto extends LinearOpMode {
     }
 
     public Path path3() {
-        return Paths.line(point2, point3).linear(point2, point3);
+        return Paths.curve(point2, path3Control, point3).linear(point2, point3);
     }
 
     public Path path4() {   // into the SIDE flower
