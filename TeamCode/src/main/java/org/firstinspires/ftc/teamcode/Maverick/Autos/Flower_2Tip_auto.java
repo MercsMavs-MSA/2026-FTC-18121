@@ -59,8 +59,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Shoot times: one per shooting period (gate open + transfer feeding), each tuned on its own =====
     public static double PRELOAD_SHOOT_S = 3.93;      // 1. start: the 4 preloads
     public static double POINT5_SETTLE_S = 0.3;      //    end of path 5: wait this long after stopping, then shoot
-    public static double POINT5_SHOOT_S = 4.06;     // 2. end of path 5: the 4 first-flower balls (then it
-                                                     //    stays on and keeps feeding into the top flower)
+    public static double POINT5_SHOOT_S = 4.06;     // 2. end of path 5: the 4 first-flower balls > then it
+                                                     //    stays on and keeps feeding into the flower
     // Top flower: the 4 balls from this flower, in three periods:
     public static double TOP_INTAKE_SHOOT_S = 4;   // 3. at the top flower: feeding WHILE still intaking
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
@@ -200,7 +200,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 instant(() -> { if (SHIMMY) follower.hold(shimmyPose(point2, FIRST_SHIMMY_IN)); }),
                 waitMs(ms(SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)),
                 instant(() -> { if (SHIMMY) follower.hold(point2); }),
-                waitMs(ms(Math.max(0.0, INTAKE_S - (SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)))),   // rest of intake
+                waitMs(ms(Math.max(0.0, INTAKE_S - (SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)))),
                 // intake roller stays on while driving so a half-in 4th ball still gets pulled in,
                 // but the transfer stops so the balls don't jam against the gate
                 instant(() -> {
