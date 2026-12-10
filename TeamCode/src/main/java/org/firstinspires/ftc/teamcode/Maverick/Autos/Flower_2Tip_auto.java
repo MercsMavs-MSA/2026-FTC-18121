@@ -80,7 +80,41 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
     public static double POINT5_RPM_TRIM = -60.00;           // rpm added to the shot speed (negative = lower)
-    private double normalFlywheelBias, normalTurretBias;
+    // Preload volley trims (0 = none):
+    public static double PRELOAD_RPM_TRIM = 0.0;             // rpm added to the shot speed (negative = lower)
+    public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
+
+    // ===== Transfer feed power for each shooting period (1.0 = max; 0.6 = Transfer.FEED_POWER) =====
+    public static double PRELOAD_FEED_POWER = 0.6;           // 1. preloads
+    public static double POINT5_FEED_POWER = 0.6;            // 2. point 5 (and while driving into the top flower)
+    public static double TOP_FEED_POWER = 0.6;               // 3. top flower, shooting while intaking
+    public static double TOP_FIRST_HALF_FEED_POWER = 0.6;    // 4. half-and-half, before the move
+    // (5. half-and-half after the move: TOP_SECOND_HALF_FEED_POWER above)
+
+    // ===== Intake roller power for each period (fraction of Intake.INTAKE_MAX_POWER: 1.0 = full) =====
+    public static double PRELOAD_INTAKE_SCALE = 1.0;
+    public static double FIRST_FLOWER_INTAKE_SCALE = 1.0;    // intaking at the first flower
+    public static double POINT5_INTAKE_SCALE = 1.0;
+    public static double TOP_INTAKE_SCALE = 1.0;             // top flower (intaking + shooting) and the half-and-half
+    // Transfer speed while intaking at the first flower (0.75 = the normal intaking power)
+    public static double FIRST_FLOWER_TRANSFER_POWER = 0.75;
+    // After the first-flower pickup: keep the roller on while driving (pulls in a half-in ball). The transfer
+    // always stops so the balls don't jam against the gate.
+    public static boolean HOLD_ROLLER_AFTER_PICKUP = true;
+
+    // ===== RED poses (Pedro, inches / degrees). BLUE is mirrored automatically. Changes made in INIT
+    //       show on the Panels field right away; they're used from the next START. =====
+    public static double START_X = 55.1767, START_Y = 8.2058, START_H = 180;     // robot placed facing left
+    public static double P1_X = 18.5411, P1_Y = 46.7025, P1_H = 180;             // end of path 1
+    public static double P2_X = 10.8896, P2_Y = 46.7025, P2_H = 180;             // first flower
+    public static double P3_X = 28.6094, P3_Y = 46.941, P3_H = -178.7859;
+    public static double P4_X = 29.4968, P4_Y = 118.8584, P4_H = 89.293;
+    public static double P5_X = 46.8295, P5_Y = 125.3387, P5_H = 90;             // point 5: shoot here
+    public static double P6_X = 46.6527, P6_Y = 132.3124, P6_H = 90;             // top flower
+    public static double P7_X = 17.6517, P7_Y = 101.3463, P7_H = 90;             // park, step 1
+    public static double P8_X = 10.3638, P8_Y = 100.8925, P8_H = 3.5626;         // park
+
+    private double normalFlywheelBias, normalTurretBias;   // the shooter's own biases; trims are added to these
     public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
     public static double FIRST_SHIMMY_IN = 2.0;     // slide this far to the robot's RIGHT and back (negative = left)
     public static double FIRST_SHIMMY_LEG_S = 0.3;  // time spent on the shimmied-over side before coming back
@@ -115,38 +149,25 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    // RED poses (from Pedro). For BLUE, they're mirrored in buildPoses() after INIT.
-    private static final double[][] RED_POSES = {
-            {55.1767, 8.2058, 180},         // start (xrobot placed facing left)
-            {18.5411, 46.7025, 180},        // path1
-            {10.8896, 46.7025, 180},        // point2  (first flower: 1.5 in closer than Pedro's 12.3896; same
-                                            //          y as path1 so path 2 rams dead straight in)
-            {28.6094, 46.941, -178.7859},   // point3
-            {29.4968, 118.8584, 89.293},    // point4  (path 4 now drives FORWARD: tangent)
-            {46.8295, 125.3387, 90},        // point5  (shoot here)
-            {46.6527, 132.3124, 90},        // point6  (top flower: intake, then shoot from here)
-            {17.6517, 101.3463, 90},        // point7  (park, step 1)
-            {10.3638, 100.8925, 3.5626},    // point8  (park)
-    };
-
     private Pose start, path1, point2, point3, point4, point5, point6, point7, point8;
 
-    /** RED uses the poses as-is; BLUE uses the field mirror (x, y, h) -> (144 - x, 144 - y, h + 180). */
-    private Pose allianceAware(double[] p) {
-        if (ALLIANCE == FieldConstants.Alliance.RED) return poseFactory.of(p[0], p[1], p[2]);
-        return poseFactory.of(2 * FieldConstants.FIELD_CENTER - p[0], 2 * FieldConstants.FIELD_CENTER - p[1], p[2] + 180.0);
+    /** RED uses the pose as-is; BLUE uses the field mirror (x, y, h) -> (144 - x, 144 - y, h + 180). */
+    private Pose allianceAware(double x, double y, double h) {
+        if (ALLIANCE == FieldConstants.Alliance.RED) return poseFactory.of(x, y, h);
+        return poseFactory.of(2 * FieldConstants.FIELD_CENTER - x, 2 * FieldConstants.FIELD_CENTER - y, h + 180.0);
     }
 
+    /** Reads the pose settings above, so Panels changes are picked up (called every INIT loop and at START). */
     private void buildPoses() {
-        start   = allianceAware(RED_POSES[0]);
-        path1   = allianceAware(RED_POSES[1]);
-        point2  = allianceAware(RED_POSES[2]);
-        point3  = allianceAware(RED_POSES[3]);
-        point4  = allianceAware(RED_POSES[4]);
-        point5  = allianceAware(RED_POSES[5]);
-        point6  = allianceAware(RED_POSES[6]);
-        point7  = allianceAware(RED_POSES[7]);
-        point8  = allianceAware(RED_POSES[8]);
+        start   = allianceAware(START_X, START_Y, START_H);
+        path1   = allianceAware(P1_X, P1_Y, P1_H);
+        point2  = allianceAware(P2_X, P2_Y, P2_H);
+        point3  = allianceAware(P3_X, P3_Y, P3_H);
+        point4  = allianceAware(P4_X, P4_Y, P4_H);
+        point5  = allianceAware(P5_X, P5_Y, P5_H);
+        point6  = allianceAware(P6_X, P6_Y, P6_H);
+        point7  = allianceAware(P7_X, P7_Y, P7_H);
+        point8  = allianceAware(P8_X, P8_Y, P8_H);
     }
 
     // Autonomous routine
@@ -155,11 +176,24 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 // (This routine isn't scheduled until the flower has had FLOWER_CLEAR_S: see runOpMode.)
 
                 // ---- Preloads: rev until within READY_RPM, shoot 4 (longer feed: it was leaving 1) ----
+                instant(() -> {
+                    applyTrims(PRELOAD_RPM_TRIM, PRELOAD_TURRET_TRIM_DEG);
+                    transfer.setFeedPower(PRELOAD_FEED_POWER);
+                    intake.setIntakeScale(PRELOAD_INTAKE_SCALE);
+                }),
                 revAndShoot(PRELOAD_SHOOT_S),
+                instant(() -> {
+                    clearTrims();
+                    transfer.clearFeedPower();
+                }),
 
                 // ---- Path 1, intake on, path 2, intake INTAKE_S at the flower ----
                 followOrTimeout(path1()),
-                instant(this::startIntaking),
+                instant(() -> {
+                    intake.setIntakeScale(FIRST_FLOWER_INTAKE_SCALE);
+                    transfer.setIntakePower(FIRST_FLOWER_TRANSFER_POWER);
+                    startIntaking();
+                }),
                 followOrTimeout(path2()),
                 // Shimmy (only if SHIMMY): FIRST_SHIMMY_IN to the robot's right, then back to point 2. Both
                 // targets are at point 2's depth, so it keeps pushing into the flower.
@@ -169,7 +203,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 waitMs(ms(Math.max(0.0, INTAKE_S - (SHIMMY ? FIRST_SHIMMY_LEG_S : 0.0)))),   // rest of intake
                 // intake roller stays on while driving so a half-in 4th ball still gets pulled in,
                 // but the transfer stops so the balls don't jam against the gate
-                instant(this::holdBalls),
+                instant(() -> {
+                    holdBalls();
+                    transfer.clearIntakePower();
+                }),
 
                 // ---- Paths 3-5. The flywheel charges up (and the turret aims) WHILE driving paths 4 and 5,
                 //      so it's at speed on arrival. Shot map speed + turret angle are recalculated from the
@@ -178,10 +215,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 instant(() -> {
                     // Point 5 trims: it's on the top side like the top flower, which was also aiming
                     // too far LEFT without its trim. Applied now so the turret is already aimed on arrival.
-                    normalFlywheelBias = shooter.flywheelBias;
-                    normalTurretBias = shooter.turretBias;
-                    shooter.flywheelBias = normalFlywheelBias + POINT5_RPM_TRIM;
-                    shooter.turretBias = normalTurretBias + Math.toRadians(POINT5_TURRET_TRIM_DEG);
+                    applyTrims(POINT5_RPM_TRIM, POINT5_TURRET_TRIM_DEG);
                     shooter.startShooter();
                     revTimer.reset();
                     volleyStep = "charging up while driving paths 4-5";
@@ -201,6 +235,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 // Safety only: normally already at speed after the drive, so this passes instantly.
                 waitUntil(() -> flywheelReady() || revTimer.seconds() >= REV_MAX_S),
                 instant(() -> {
+                    transfer.setFeedPower(POINT5_FEED_POWER);
+                    intake.setIntakeScale(POINT5_INTAKE_SCALE);
                     feed();
                     volleyStep = "SHOOTING at point 5";
                 }),
@@ -213,8 +249,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 followOrTimeout(path6()),
                 // At the top flower now: its trims (it was shooting high and left) replace point 5's.
                 instant(() -> {
-                    shooter.flywheelBias = normalFlywheelBias + TOP_FLOWER_RPM_TRIM;
-                    shooter.turretBias = normalTurretBias + Math.toRadians(TOP_FLOWER_TURRET_TRIM_DEG);
+                    applyTrims(TOP_FLOWER_RPM_TRIM, TOP_FLOWER_TURRET_TRIM_DEG);
+                    transfer.setFeedPower(TOP_FEED_POWER);
+                    intake.setIntakeScale(TOP_INTAKE_SCALE);
                     volleyStep = "SHOOTING while intaking at the top flower";
                 }),
                 // Shimmy (only if SHIMMY): SHIMMY_IN to the robot's right, then back to point 6.
@@ -229,8 +266,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 instant(() -> follower.hold(follower.pose())),
                 shootHalfAndHalf(),
                 instant(() -> {
-                    shooter.flywheelBias = normalFlywheelBias;
-                    shooter.turretBias = normalTurretBias;
+                    clearTrims();
+                    intake.clearIntakeScale();
                 }),
 
                 // ---- Park ----
@@ -284,6 +321,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
         shooter.farShot = USE_FAR_RPM;
         shooter.getTurret().zeroAt(0.0);
+        normalFlywheelBias = shooter.flywheelBias;   // trims are added to these
+        normalTurretBias = shooter.turretBias;
         intake.start();
         transfer.start();
         flowerUp();   // lift flower servo arm first so it moves out of the way before turret aims
@@ -300,6 +339,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 parking = true;
                 Scheduler.reset();
                 ballPathOff();
+                transfer.clearFeedPower();
+                transfer.clearIntakePower();
+                intake.clearIntakeScale();
+                shooter.unlockShotRpm();
+                clearTrims();
                 shooter.idleShooter();
                 schedule(followOrTimeout(Paths.line(follower.pose(), point8).constant(point8)));
             }
@@ -433,6 +477,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 instant(() -> {
                     shooter.startShooter();   // already on; just in case
                     shooter.lockShotRpm();    // keep this exact speed for the whole volley, even after the move
+                    transfer.setFeedPower(TOP_FIRST_HALF_FEED_POWER);
                     feed();                   // already feeding; gate stays open
                     volleyStep = "SHOOTING (1st half)";
                 }),
@@ -505,10 +550,21 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 && Math.abs(shotRpm - shooter.getFlywheel().getRpm()) <= READY_RPM;
     }
 
-    /** After a pickup: intake roller keeps pulling, transfer stopped so nothing presses on the gate. */
+    /** After a pickup: intake roller keeps pulling (HOLD_ROLLER_AFTER_PICKUP), transfer stopped so nothing presses on the gate. */
     private void holdBalls() {
-        intake.setState(Intake.State.INTAKING);
+        intake.setState(HOLD_ROLLER_AFTER_PICKUP ? Intake.State.INTAKING : Intake.State.OFF);
         transfer.setState(Transfer.State.OFF);
+    }
+
+    /** Trims are added to the shooter's own biases, never stacked on another volley's trims. */
+    private void applyTrims(double rpmTrim, double turretTrimDeg) {
+        shooter.flywheelBias = normalFlywheelBias + rpmTrim;
+        shooter.turretBias = normalTurretBias + Math.toRadians(turretTrimDeg);
+    }
+
+    private void clearTrims() {
+        shooter.flywheelBias = normalFlywheelBias;
+        shooter.turretBias = normalTurretBias;
     }
 
     private void feed() {
