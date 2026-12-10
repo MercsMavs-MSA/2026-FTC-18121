@@ -11,6 +11,141 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 8, 2026: Faster scoring at the top flower, flywheel feedforward and Panels
+**Contributors:** sn402323red, Nitin S.  **Branch:** `MAV-Working`
+
+**Goal:** stop missing the first balls at the shooting spot, make the flywheel hold its speed better, and be able to watch and tune the robot live from Panels.
+
+**What was done**
+
+**Flywheel feedforward (Nitin S.)**
+
+The flywheel was sitting about 80 rpm *below* its target. The cause was a wrong `FF_TOP_RPM` (the wheel's top speed at full power, which the feedforward uses to guess the right motor power).
+* **Measured the real top speed:** `FF_TOP_RPM` changed from 5400 to **4230**, measured at **12.45 V** (`FF_VOLTAGE`).
+* **Added a self-correcting feedforward** (`FF_LEARN_RATE` = 0.002):
+  * While the wheel is holding steady (not recovering from a ball), any steady error slowly scales the feedforward until the wheel sits right on the target.
+  * It only learns once `LEARN_AFTER_FULL_POWER_MS` (400 ms) has passed since the last full-power burst, so a ball going through doesn't confuse it.
+  * The learned value carries over from the autonomous into TeleOp, until the app restarts.
+* **New telemetry:**
+  * *Flywheel power*: if it's stuck at 1.0 while the wheel is below target, the target is more than the motor can do.
+  * *Flywheel FF*: the `FF_TOP_RPM` the loop has learned. Copy it into the code.
+  * *Loop time*.
+* Added `@Config` to `Flywheel`, so its values can be changed live from FTC Dashboard.
+
+**Panels (Nitin S. and sn402323red)**
+* **Nitin S.** sent TeleOp telemetry to Panels as well as the Driver Station and FTC Dashboard.
+* **sn402323red** added `PanelsDrawing.java`. It draws the robot on the Panels Field widget, in TeleOp and in the autonomous:
+  * a circle with a heading line for the robot;
+  * a line showing where the turret is pointing;
+  * the aim target;
+  * a trail of where the robot has been.
+
+  In the autonomous's INIT it also shows the start pose, which updates when the alliance is switched.
+* Marked `Shooter`, `ShooterCalculator` and `Flower_2Tip_auto` as `@Configurable`, so their settings (speeds, trims, shoot times) can be edited live in Panels.
+
+**Shot map rework (sn402323red)**
+* **The range adjustments are now live-editable.** Each `SHOT_TABLE` row now has a third number, its band (0 = close, 1 = medium, 2 = far).
+* The `MinusCloseShotMap` / `MinusMedShotMap` / `MinusFarShotMap` adjustment is applied every loop instead of once at startup. So changing one in Panels or FTC Dashboard takes effect immediately, without redeploying.
+* Retuned the adjustments to **180 / 180 / 150.5** rpm.
+
+**Autonomous (`Flower_2Tip_auto`) (sn402323red)**
+* **Fixed missing the first 2 balls at point 5.** The robot was aiming too far left there, so point 5 got its own trims:
+  * `POINT5_TURRET_TRIM_DEG` = −5.3°: aim more right.
+  * `POINT5_RPM_TRIM` = −60 rpm.
+* **The flywheel now charges up while driving paths 4–5.** The turret aims on the way too, so the robot is ready to shoot the moment it stops. After stopping it:
+  1. Holds position and settles for `POINT5_SETTLE_S` (0.3 s). The unjam runs during this settle, so it adds no extra time.
+  2. Shoots.
+
+  The ready check was tightened to `READY_RPM` = 40 rpm, so balls are only fed when the wheel is right at speed.
+* **Every shooting period has its own time,** so each can be tuned separately:
+
+  | Setting | Shooting period |
+  |---|---|
+  | `PRELOAD_SHOOT_S` (3.93 s) | the preloads |
+  | `POINT5_SHOOT_S` (4.06 s) | point 5 |
+  | `TOP_INTAKE_SHOOT_S` (4 s) | shooting while intaking at the top flower |
+  | `TOP_FIRST_HALF_S` / `TOP_SECOND_HALF_S` (0.5 s each) | the two halves of the last volley |
+
+  The second half also runs the transfer harder (`TOP_SECOND_HALF_FEED_POWER` = 0.75), so the last balls make it out in time. A new `Transfer.setFeedPower()` sets the feed power for just that one volley.
+* **Shimmy now has one on/off switch** (`SHIMMY`), and it's turned **off**. With it off, no time is spent on it.
+* **Vision reset when the target changes.** When the target CELL changes from bottom to top, the vision correction learned on the bottom CELL is thrown away. Before, it was being added to the new aim and pushed the first top-side shots off.
+* **Moved poses:** point 5 (the shooting spot) moved to (46.8, 125.3). The park spot moved to (10.4, 100.9). Park safety is now at **28.85 s**.
+
+**TeleOp**
+* The test start pose (used when TeleOp runs without an autonomous first) is now the autonomous start pose, (55.2, 8.2) facing 180°.
+
+---
+
+### December 7, 2026: Shooting on the move and the odometry reset button
+**Contributor:** sn402323red  **Branch:** `MAV-Working`
+
+**Goal:** fit more scoring into the 30 s autonomous by never fully stopping the shooter, and give drivers a way to fix the robot's position during TeleOp.
+
+**What was done**
+
+**New autonomous plan (`Flower_2Tip_auto`)**
+
+The second trip to the flower used to stop, intake, drive back and shoot. It's now one continuous sequence:
+1. **Point 5:** the robot holds its position, then aims, revs and shoots 4.
+2. **The shooter doesn't stop afterwards.** The flywheel, gate, transfer and intake all stay on (`revAndShoot(..., keepOn = true)`).
+3. **Path 6 drives into the top flower while still shooting,** so every ball the intake pulls in goes straight through into the flywheel.
+4. **The "half-and-half" last volley** (`shootHalfAndHalf`):
+   1. Feeds for half the time.
+   2. Pauses the transfer. The gate stays open and the flywheel stays at speed.
+   3. Moves the robot `MID_VOLLEY_LEFT_IN` (3 in) to the left.
+   4. Feeds the rest.
+
+   The flywheel speed is locked for the whole volley with the new `Shooter.lockShotRpm()`, so moving the robot doesn't change it.
+5. **Park** (paths 7–8). This cut the autonomous from 10 paths to 8.
+
+**Top-flower trims**
+
+Shots from the top flower were going high and left, so that spot gets its own trims:
+* `TOP_FLOWER_RPM_TRIM` (about −75 rpm).
+* `TOP_FLOWER_TURRET_TRIM_DEG` (−7°, aim more right).
+
+They're applied only there, then put back.
+
+**Ramming the flowers**
+* Paths 2 and 6 no longer brake at their end (`RAM_FIRST_FLOWER`, `RAM_SECOND_FLOWER`), so the robot drives into the flower at speed and pushes the balls loose.
+* Path 1 still brakes. Without that, the robot carried path 1's sideways speed into path 2 and slid off to the right.
+* Point 2 moved 1.5 in closer to the first flower, at the same height as path 1, so path 2 goes in dead straight.
+
+**Shimmy**
+
+While intaking at a flower, the robot slides a few inches to its right and back, to shake balls loose:
+* first flower: `FIRST_SHIMMY_IN` = 2 in;
+* top flower: `SHIMMY_IN` = 3.3 in.
+
+**Path changes and tuning**
+* Path 4 now drives forward instead of backward.
+* New point 5 and point 6 positions, and new park points.
+* Retuned all the timings: `PRELOAD_SHOOT_S` 3.93 s, `SHOOT_S` 4.06 s, `INTAKE_S` 2.1 s, `UNJAM_S` 0.08 s, `REV_MAX_S` 1.03 s, `PATH_STUCK_S` 0.6 s.
+
+**Odometry reset button (TeleOp)**
+* **D-pad down is now a full odometry reset,** not just a heading reset. To use it:
+  1. Push the robot into the bottom corner of your alliance's GARDEN, square to the walls.
+  2. Press D-pad down.
+* x, y and heading are all set to that known spot (red: (8.3, 31.1) facing 90°; blue is the half-turn of it). The controller rumbles once to confirm.
+* Use it if the robot's position drifts during a match and the shots start missing.
+* If position hold is on, the hold spot is moved too, so the robot isn't dragged back to the old, wrong position.
+
+**Vision**
+
+The Limelight correction now reacts faster and can fix bigger errors:
+* `GAIN` 0.15 → 0.3.
+* `OUTLIER_DEG` 12° → 25°.
+* `MAX_CORRECTION_DEG` 10° → 20°.
+* The first 3 readings after a reset now skip the outlier check (`ACCEPT_FIRST_READINGS`). Before, on the far / top CELL, a real aim error bigger than the outlier limit was rejected forever, because the correction starts at 0.
+
+**Other tuning**
+* `FEED_POWER` 0.55 → 0.6.
+* Flower open position 0.343 → 0.348.
+* Turret limit tolerance set to 1.766°.
+* Shot map medium / far adjustments set to 137.5 / 130.5.
+
+---
+
 ### December 6, 2026: The new two-tip Flower autonomous
 **Contributor:** sn402323red  **Branch:** `MAV-Working`
 
@@ -308,7 +443,7 @@ TeleOp runs this over and over, many times a second:
 | Square (X) (hold) | Hold position with Pedro Pathing |
 | Circle (B) | Flower up / down |
 | D-pad up | Manually toggle the gate |
-| D-pad down | Reset heading |
+| D-pad down | Full odometry reset: push the robot into the bottom corner of your alliance's GARDEN first |
 | Back | Switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR; only used when the shot map is off) |
 | INIT: X / B | Pick alliance: blue / red |
 
@@ -342,7 +477,7 @@ The turret aims in two layers:
 The farther the goal, the faster the flywheel has to spin. `ShooterCalculator.SHOT_TABLE` lists distance (inches) → flywheel speed (rpm), for example 24 in → about 3070 rpm and 132 in → about 3930 rpm.
 
 * For distances between rows, the speed is interpolated (a straight line between the two nearest rows).
-* `MinusCloseShotMap`, `MinusMedShotMap` and `MinusFarShotMap` shift the close (24–48 in), medium (60–96 in) and far (108–132 in) rows down, so a whole range can be tuned with one number.
+* `MinusCloseShotMap`, `MinusMedShotMap` and `MinusFarShotMap` shift the close (24–48 in), medium (60–96 in) and far (108–132 in) rows down, so a whole range can be tuned with one number. Each row's third number says which band it's in. The adjustments are applied every loop, so they can be changed live in Panels or FTC Dashboard.
 * To tune a row, use the **Shot Calibration** OpMode. Its telemetry shows the distance to use.
 * If `Shooter.USE_SHOT_MAP` is false, the flywheel uses the two fixed speeds `CLOSE_RPM` / `FAR_RPM` instead.
 
@@ -382,4 +517,8 @@ Blue is red turned half a turn around the field center, (x, y, h) → (144 − x
 
 ## Changing values live
 
-Classes marked `@Config` (currently `Shooter` and `Intake`) show their `public static` settings in **FTC Dashboard**. They can be changed from a laptop while the robot is running, without redeploying the code. To make another class's settings live-tunable (for example `Transfer`), add `@Config` above it. Once a good value is found, write it into the code so it's kept.
+Many settings can be changed while the robot is running, without redeploying the code:
+* **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel` and `Intake`.
+* **Panels:** classes marked `@Configurable`: `Shooter`, `ShooterCalculator` and `Flower_2Tip_auto`. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
+
+To make another class live-tunable (for example `Transfer`), add `@Config` and / or `@Configurable` above it. Once a good value is found, write it into the code so it's kept.
