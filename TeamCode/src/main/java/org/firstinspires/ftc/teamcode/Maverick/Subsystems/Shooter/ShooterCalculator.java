@@ -66,6 +66,8 @@ public class ShooterCalculator {
 
     /** The band of the SHOT_TABLE row nearest this distance, for a new row at that distance. */
     public static int bandFor(double distanceIn) {
+        // No rows yet (calibrating from scratch): the band ranges above, split halfway between them.
+        if (SHOT_TABLE.length == 0) return distanceIn < 54 ? 0 : distanceIn < 102 ? 1 : 2;
         int best = 0;
         for (int i = 1; i < SHOT_TABLE.length; i++) {
             if (Math.abs(SHOT_TABLE[i][0] - distanceIn) < Math.abs(SHOT_TABLE[best][0] - distanceIn)) best = i;

@@ -96,7 +96,7 @@
         "x": 17.148680239304472,
         "y": 47.20428709962205
       },
-      "controlPoints": [],
+      "controlPoints": [{"x": 24, "y": 107}],
       "heading": {
         "type": "linear",
         "reverse": true,

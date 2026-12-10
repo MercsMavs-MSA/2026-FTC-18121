@@ -315,10 +315,10 @@ public class ShotCalibration extends OpMode {
                     continue;
                 }
                 rpm = (maxShort + minLong) / 2.0;
-                note = String.format(Locale.US, "short<=%.0f long>=%.0f", maxShort, minLong);
+                note = String.format(Locale.US, "PLACEHOLDER %%.0f rpm, not shot: halfway between short at %.0f and long at %.0f", maxShort, minLong);
             } else if (goodN > 0) {
                 rpm = goodSum / goodN;
-                note = goodN + " good, no bracket yet";
+                note = "%.0f rpm, the mean of " + goodN + " GOOD, no bracket yet";
             } else {
                 lines.add(String.format(Locale.US, "// %.0f in: need a GOOD, or both a SHORT and a LONG", dist));
                 continue;
@@ -327,8 +327,10 @@ public class ShotCalibration extends OpMode {
             // So the row's base is the rpm that scored here plus that band's minus right now.
             int band = ShooterCalculator.bandFor(dist);
             double scored = Math.round(rpm / 5.0) * 5.0;
-            lines.add(String.format(Locale.US, "{ %.0f, %.0f, %d },   // scored at %.0f rpm; %s", dist,
-                    scored + ShooterCalculator.bandMinus(band), band, scored, note));
+            // The base keeps its fraction (a minus can be 150.5), or the pasted row would come back off by it.
+            String base = String.valueOf(scored + ShooterCalculator.bandMinus(band)).replaceAll("\\.0$", "");
+            lines.add(String.format(Locale.US, "{ %.0f, %s, %d },   // %s", dist, base, band,
+                    String.format(Locale.US, note, scored)));
         }
         return lines;
     }
