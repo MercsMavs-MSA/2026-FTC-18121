@@ -12,7 +12,7 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 ---
 
 ### December 8, 2026: Faster scoring at the top flower, flywheel feedforward and Panels
-**Contributors:** sn402323red, Nitin S.  **Branch:** `MAV-Working`
+**Contributors:** Shaurya Modi (sn402323red), Nitin S.  **Branch:** `MAV-Working`
 
 **Goal:** stop missing the first balls at the shooting spot, make the flywheel hold its speed better, and be able to watch and tune the robot live from Panels.
 
@@ -32,9 +32,9 @@ The flywheel was sitting about 80 rpm *below* its target. The cause was a wrong 
   * *Loop time*.
 * Added `@Config` to `Flywheel`, so its values can be changed live from FTC Dashboard.
 
-**Panels (Nitin S. and sn402323red)**
+**Panels (Nitin S. and Shaurya Modi (sn402323red))**
 * **Nitin S.** sent TeleOp telemetry to Panels as well as the Driver Station and FTC Dashboard.
-* **sn402323red** added `PanelsDrawing.java`. It draws the robot on the Panels Field widget, in TeleOp and in the autonomous:
+* **Shaurya Modi (sn402323red)** added `PanelsDrawing.java`. It draws the robot on the Panels Field widget, in TeleOp and in the autonomous:
   * a circle with a heading line for the robot;
   * a line showing where the turret is pointing;
   * the aim target;
@@ -43,12 +43,12 @@ The flywheel was sitting about 80 rpm *below* its target. The cause was a wrong 
   In the autonomous's INIT it also shows the start pose, which updates when the alliance is switched.
 * Marked `Shooter`, `ShooterCalculator` and `Flower_2Tip_auto` as `@Configurable`, so their settings (speeds, trims, shoot times) can be edited live in Panels.
 
-**Shot map rework (sn402323red)**
+**Shot map rework (Shaurya Modi (sn402323red))**
 * **The range adjustments are now live-editable.** Each `SHOT_TABLE` row now has a third number, its band (0 = close, 1 = medium, 2 = far).
 * The `MinusCloseShotMap` / `MinusMedShotMap` / `MinusFarShotMap` adjustment is applied every loop instead of once at startup. So changing one in Panels or FTC Dashboard takes effect immediately, without redeploying.
 * Retuned the adjustments to **180 / 180 / 150.5** rpm.
 
-**Autonomous (`Flower_2Tip_auto`) (sn402323red)**
+**Autonomous (`Flower_2Tip_auto`) (Shaurya Modi (sn402323red))**
 * **Fixed missing the first 2 balls at point 5.** The robot was aiming too far left there, so point 5 got its own trims:
   * `POINT5_TURRET_TRIM_DEG` = −5.3°: aim more right.
   * `POINT5_RPM_TRIM` = −60 rpm.
@@ -77,7 +77,7 @@ The flywheel was sitting about 80 rpm *below* its target. The cause was a wrong 
 ---
 
 ### December 7, 2026: Shooting on the move and the odometry reset button
-**Contributor:** sn402323red  **Branch:** `MAV-Working`
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
 **Goal:** fit more scoring into the 30 s autonomous by never fully stopping the shooter, and give drivers a way to fix the robot's position during TeleOp.
 
@@ -147,7 +147,7 @@ The Limelight correction now reacts faster and can fix bigger errors:
 ---
 
 ### December 6, 2026: The new two-tip Flower autonomous
-**Contributor:** sn402323red  **Branch:** `MAV-Working`
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
 **Goal:** replace the older Flower autonomous with a faster, more reliable one that scores 12 balls (4 preloads + 2 pickups of 4) and always parks.
 
@@ -181,7 +181,7 @@ The Limelight correction now reacts faster and can fix bigger errors:
 ---
 
 ### December 5, 2026: Pedro Pathing tuning and repackaging
-**Contributor:** sn402323red  **Branch:** `MAV-Working`
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
 **Goal:** get Pedro Pathing fully tuned on Maverick, so autonomous paths are followed accurately.
 
@@ -195,7 +195,7 @@ The Limelight correction now reacts faster and can fix bigger errors:
 ---
 
 ### December 3, 2026: Shooter tuning
-**Contributor:** sn402323red  **Branch:** `MAV-Working`
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
 **Goal:** make the shooter more accurate.
 
@@ -207,7 +207,7 @@ The Limelight correction now reacts faster and can fix bigger errors:
 ---
 
 ### November 30, 2026: Shooter, vision and the shot map
-**Contributors:** sn402323red, Nitin S.  **Branch:** `MAV-Working`
+**Contributors:** Shaurya Modi (sn402323red), Nitin S.  **Branch:** `MAV-Working`
 
 **Goal:** make the flywheel speed match the distance to the goal, and line up the Limelight aim.
 
@@ -216,7 +216,7 @@ The Limelight correction now reacts faster and can fix bigger errors:
   * With `USE_SHOT_MAP` = true, the flywheel speed comes from a table of distance → rpm (`SHOT_TABLE`), interpolated for the robot's actual distance to the goal.
   * With it false, the robot uses two fixed speeds, `CLOSE_RPM` (3250) and `FAR_RPM` (3600), switched with Back.
   * The flywheel idles at `IDLE_RPM` (1500) between shots, so it spins up faster.
-* **sn402323red worked on the shooter** (about 13 updates to `Shooter.java`) and **calibrated the Limelight** angle offset (`CAMERA_YAW_OFFSET_DEG`). It was tried at 8° and 5.25°, then set back to 0.
+* **Shaurya Modi (sn402323red) worked on the shooter** (about 13 updates to `Shooter.java`) and **calibrated the Limelight** angle offset (`CAMERA_YAW_OFFSET_DEG`). It was tried at 8° and 5.25°, then set back to 0.
 * **Transfer:** set `FEED_DELAY_MS` (450 ms), the wait after the gate starts opening before balls are pushed, so balls don't hit a half-open gate.
 * **TeleOp:** set the robot to the one-driver control scheme (`TWO_DRIVER` = false).
 * **Panels** was added and removed again the same day.
@@ -224,7 +224,7 @@ The Limelight correction now reacts faster and can fix bigger errors:
 ---
 
 ### November 29, 2026: Robot fixes and file organization
-**Contributor:** sn402323red  **Branch:** `MAV-Working`
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
 **Goal:** fix problems found while testing the robot, and clean up the project.
 
@@ -237,23 +237,23 @@ The Limelight correction now reacts faster and can fix bigger errors:
 ---
 
 ### November 25, 2026: Classwork, motor control practice
-**Contributors:** cyber-forge250, lgarg10074-tech  **Branch:** `Classwork`
+**Contributors:** Aarav (cyber-forge250), Laksh (lgarg10074-tech)  **Branch:** `Classwork`
 
 **Goal:** learn the basics of FTC Java: the hardware map, motor direction and gamepad input.
 
 **Assignment:** program two motors, get them from the hardware map, reverse one of them, and make the right bumper run both at full power.
 
 **What was done**
-* **cyber-forge250** wrote `AaravTestCode.java`, an `OpMode` that gets `motor1` and `motor2`, reverses `motor1`, and runs both at power 1 while the right bumper is held (0 otherwise).
+* **Aarav (cyber-forge250)** wrote `AaravTestCode.java`, an `OpMode` that gets `motor1` and `motor2`, reverses `motor1`, and runs both at power 1 while the right bumper is held (0 otherwise).
   * Note: it doesn't have the `@TeleOp` line above the class yet, so it won't show up on the Driver Station until that's added.
-* **lgarg10074-tech** wrote `LakshTestCode.java` ("Second Assignment"), which does the same with `first_motor` and `second_motor` and is set up to show on the Driver Station.
+* **Laksh (lgarg10074-tech)** wrote `LakshTestCode.java` ("Second Assignment"), which does the same with `first_motor` and `second_motor` and is set up to show on the Driver Station.
 
 **Concepts learned:** `init()` runs once when INIT is pressed, and `loop()` runs over and over after START. `hardwareMap.get` connects code to a device by the name in the robot configuration. `setDirection(REVERSE)` flips a motor so both spin the same way on the robot.
 
 ---
 
 ### November 24, 2026: Flower-only autonomous and cleanup
-**Contributor:** sn402323red  **Branch:** `MAV-Working`
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
 **Goal:** add an autonomous that scores using only the flower, and remove old code.
 
@@ -265,7 +265,7 @@ The Limelight correction now reacts faster and can fix bigger errors:
 ---
 
 ### November 23, 2026: First Pedro Pathing autonomous for Maverick
-**Contributor:** sn402323red  **Branch:** `MAV-Working`
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
 **Goal:** move Maverick's autonomous from hard-coded driving to Pedro Pathing.
 
