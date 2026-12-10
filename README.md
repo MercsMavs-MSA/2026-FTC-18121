@@ -11,6 +11,73 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 9, 2026: Planning the alliance 3-tip autonomous
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
+
+**Goal:** plan an autonomous where **both alliance robots together get 3 tips**. Our 2-tip takes 29.7 of the 30 s, so we can't add a third flower on our own.
+
+**The alliance plan**
+* **We do the two flower tips. The partner team does the GARDEN,** because their GARDEN pickup is consistent and ours isn't. They're also very accurate shooters.
+* **The robots swap halves of the field.**
+  * We start at the **top** and finish at the bottom.
+  * The partner starts at the **bottom** (55, 8), picks up in the GARDEN, shoots, then drives up to the top once we've left it.
+* **The plan is safe because of timing, not because the routes are apart.** Each robot passes through spots where the other stops. A simulation of both path files (visualizer speeds, estimated action times) found no collision while moving: the closest approach was over 24 in. It also found the hand-offs:
+
+  | Shared spot | When we're there | When the partner is there | Margin |
+  |---|---|---|---|
+  | **Top of the field** (our preloads and top flower) | until about 12.9 s | from about 18 s | about **5 s** (the tightest) |
+  | **Our bottom shooting spot** (40, 18) | about 21–25 s | they shoot at (50, 19) about 11–14 s, and leave the bottom at about 15 s | about **7 s** |
+
+  The two bottom shooting spots are only 10 in apart, so the robots can never be there at the same time.
+* **The partner finishes at about 20 s,** so they can wait 2–3 s before driving up to the top. That makes the tightest hand-off safer for free.
+
+**Path files**
+* `PedroPathing_Paths/3_Tip_Us.pp.json`: our route. Revised once during the meeting:
+  * The extra point between the preloads and the top flower was removed (one fewer stop).
+  * The bottom shooting spot moved up from (41, 12) to (40, 18).
+  * Total driving went from 268 in to 252 in.
+* `TestCode/OTHER_3Tip.pp.json`: the partner's route. Start (55, 8), preloads, GARDEN (7, 8), shoot at (50, 19), then up the x = 60 lane to the top, ending at (10, 120).
+
+**Built `Flower_3Tip_alliance_auto`**
+1. **Start:** the flower moves, then nothing runs for `FLOWER_CLEAR_S` (1.63 s). Then it revs and shoots the 4 preloads. The shooter stays on and aiming afterwards.
+2. **Paths 1–2, top flower:** rams the top flower. It intakes and shoots at the same time, so balls go straight through, for `TOP_INTAKE_SHOOT_S` (4 s). Then it does the half-and-half finish from the 2-tip. The shooter idles after.
+3. **Paths 3–4, side flower:** rams the side flower and intakes for `SIDE_INTAKE_S` (2.1 s). No shimmy.
+4. **Paths 5–6:** backs out, then drives to the shooting spot. The shooter starts revving and aiming at the **start** of path 6, and shoots 4 when it stops.
+5. **Path 7:** park. The park safety at `PARK_AT_S` (28.85 s) and the stuck-path timeout still apply.
+
+**Settings**
+
+Everything can be tuned on its own and changed live in Panels.
+
+* **Every volley** (preloads, top flower, final) has its own:
+  * RPM trim and turret trim;
+  * unjam time, ready-RPM and rev time limit;
+  * shoot time, transfer feed power and intake power.
+
+  The final volley also has a settle time.
+* **Each flower** has its own intake time, intake power, transfer speed and ram on/off switch.
+* **The top flower** also has:
+  * feed during path 2, or only after arriving;
+  * the half-and-half on/off, with its times, side step and feed power.
+* **The side flower** also has:
+  * start intaking on path 3 or path 4;
+  * whether the intake roller keeps running afterwards.
+
+**Supporting changes**
+* `Intake.setIntakeScale()` and `Transfer.setIntakePower()` let the autonomous set the intake roller power and the transfer speed per flower. When they're not used, nothing changes, so TeleOp and the 2-tip behave exactly as before.
+* **A "Timeline" line on telemetry** records the time each step starts. These are the real times to give the partner team, in place of the estimates above.
+
+**Still to do**
+* **Test on the field.** The route is estimated at about **30–30.5 s**, so watch the Timeline and whether `PARK_AT_S` cuts the final volley short.
+* **Tune the preload and final volley trims.** Both are 0 for now, because those shooting spots are new.
+* **Fix the start pose mismatch.** The Java file starts at (62.6, 133.4), but `3_Tip_Us.pp.json` says x = 60.0, so one of them is out of date.
+* **Check the flower moves the right way at START** (`START_FLOWER_OPEN`).
+* **Run both robots together at low speed** to check the hand-offs.
+
+**Also today:** updated this README (the meeting debriefs and the "How the Main Code Works" section).
+
+---
+
 ### December 8, 2026: Faster scoring at the top flower, flywheel feedforward and Panels
 **Contributors:** Shaurya Modi (sn402323red), Nitin S.  **Branch:** `MAV-Working`
 
