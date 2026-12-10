@@ -617,9 +617,23 @@ public class Flower_3Tip_alliance_auto extends LinearOpMode {
     private FieldConstants.HiveState lastAimCell = null;
     private double lastAimX = Double.NaN, lastAimY = Double.NaN;
 
+    /** The CELL on the robot's half of the field, picked the same way as TeleOp (Robot.cellForHalf): it looks up
+     *  where CELL A and CELL B are for THIS alliance, so it's right on BLUE too (there CELL A is the high one).
+     *  Inside Robot.CELL_SWITCH_DEADBAND_IN of the middle it keeps the CELL it already had. */
+    private FieldConstants.HiveState cellForHalf(double robotY) {
+        double yA = FieldConstants.aimY(ALLIANCE, FieldConstants.HiveState.A);
+        double yB = FieldConstants.aimY(ALLIANCE, FieldConstants.HiveState.B);
+        double middle = (yA + yB) / 2.0;
+        FieldConstants.HiveState low = yA < yB ? FieldConstants.HiveState.A : FieldConstants.HiveState.B;
+        FieldConstants.HiveState high = low == FieldConstants.HiveState.A ? FieldConstants.HiveState.B : FieldConstants.HiveState.A;
+        if (robotY < middle - Robot.CELL_SWITCH_DEADBAND_IN) return low;
+        if (robotY > middle + Robot.CELL_SWITCH_DEADBAND_IN) return high;
+        if (lastAimCell != null) return lastAimCell;
+        return robotY < middle ? low : high;   // first aim, right on the middle line
+    }
+
     private void updateAim() {
-        FieldConstants.HiveState cell = drive.getY() < FieldConstants.FIELD_CENTER
-                ? FieldConstants.HiveState.A : FieldConstants.HiveState.B;
+        FieldConstants.HiveState cell = cellForHalf(drive.getY());
         // New target CELL: forget the vision correction learned on the old one.
         if (cell != lastAimCell) {
             if (lastAimCell != null && vision != null) vision.reset();
