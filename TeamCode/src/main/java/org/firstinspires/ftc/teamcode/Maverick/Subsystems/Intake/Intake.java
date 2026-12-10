@@ -67,11 +67,23 @@ public class Intake {
         return flowerOpen;
     }
 
+    private double intakeScale = 1.0;   // fraction of INTAKE_MAX_POWER used while INTAKING
+
+    /** INTAKING runs at this fraction of INTAKE_MAX_POWER (0..1) until clearIntakeScale() (autos: per flower). */
+    public void setIntakeScale(double scale) {
+        intakeScale = scale;
+    }
+
+    /** Back to full INTAKE_MAX_POWER. */
+    public void clearIntakeScale() {
+        intakeScale = 1.0;
+    }
+
     public void update() {
         double power;
         switch (state) {
             case INTAKING:
-                power = INTAKE_MAX_POWER;
+                power = INTAKE_MAX_POWER * intakeScale;
                 break;
             case REVERSING:
                 power = REVERSE_POWER;
