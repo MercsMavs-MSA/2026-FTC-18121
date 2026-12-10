@@ -323,7 +323,12 @@ public class ShotCalibration extends OpMode {
                 lines.add(String.format(Locale.US, "// %.0f in: need a GOOD, or both a SHORT and a LONG", dist));
                 continue;
             }
-            lines.add(String.format(Locale.US, "{ %.0f, %.0f },   // %s", dist, Math.round(rpm / 5.0) * 5.0, note));
+            // SHOT_TABLE holds a BASE rpm and a band, and takes the band's Minus...ShotMap off when it's used.
+            // So the row's base is the rpm that scored here plus that band's minus right now.
+            int band = ShooterCalculator.bandFor(dist);
+            double scored = Math.round(rpm / 5.0) * 5.0;
+            lines.add(String.format(Locale.US, "{ %.0f, %.0f, %d },   // scored at %.0f rpm; %s", dist,
+                    scored + ShooterCalculator.bandMinus(band), band, scored, note));
         }
         return lines;
     }

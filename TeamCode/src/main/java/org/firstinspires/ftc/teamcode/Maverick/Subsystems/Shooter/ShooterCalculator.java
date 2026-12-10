@@ -53,12 +53,24 @@ public class ShooterCalculator {
     public static double[][] shotTable() {
         double[][] t = new double[SHOT_TABLE.length][2];
         for (int i = 0; i < SHOT_TABLE.length; i++) {
-            int band = (int) SHOT_TABLE[i][2];
-            double minus = band == 0 ? MinusCloseShotMap : band == 1 ? MinusMedShotMap : MinusFarShotMap;
             t[i][0] = SHOT_TABLE[i][0];
-            t[i][1] = SHOT_TABLE[i][1] - minus;
+            t[i][1] = SHOT_TABLE[i][1] - bandMinus((int) SHOT_TABLE[i][2]);
         }
         return t;
+    }
+
+    /** The rpm taken off a band's rows right now: 0 = close, 1 = medium, 2 = far. */
+    public static double bandMinus(int band) {
+        return band == 0 ? MinusCloseShotMap : band == 1 ? MinusMedShotMap : MinusFarShotMap;
+    }
+
+    /** The band of the SHOT_TABLE row nearest this distance, for a new row at that distance. */
+    public static int bandFor(double distanceIn) {
+        int best = 0;
+        for (int i = 1; i < SHOT_TABLE.length; i++) {
+            if (Math.abs(SHOT_TABLE[i][0] - distanceIn) < Math.abs(SHOT_TABLE[best][0] - distanceIn)) best = i;
+        }
+        return (int) SHOT_TABLE[best][2];
     }
 
     public ShooterCalculator() {}
