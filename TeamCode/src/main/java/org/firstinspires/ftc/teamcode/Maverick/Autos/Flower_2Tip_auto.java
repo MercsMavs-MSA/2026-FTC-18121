@@ -547,8 +547,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private double lastAimX = Double.NaN, lastAimY = Double.NaN;
 
     private void updateAim() {
-        FieldConstants.HiveState cell = drive.getY() < FieldConstants.FIELD_CENTER
-                ? FieldConstants.HiveState.A : FieldConstants.HiveState.B;
+        // The CELL on the robot's half of the field. CELL A is the low-y one on RED but the high-y one on
+        // BLUE (FieldConstants.aimY), so compare with where CELL A is, the same way TeleOp's cellForHalf does.
+        boolean robotLow = drive.getY() < FieldConstants.FIELD_CENTER;
+        boolean cellALow = FieldConstants.aimY(ALLIANCE, FieldConstants.HiveState.A) < FieldConstants.FIELD_CENTER;
+        FieldConstants.HiveState cell = robotLow == cellALow ? FieldConstants.HiveState.A : FieldConstants.HiveState.B;
         // New target CELL (bottom -> top): forget the vision correction learned on the old one, or it
         // gets added to the new aim and pushes the first top-side shots off.
         if (cell != lastAimCell) {
