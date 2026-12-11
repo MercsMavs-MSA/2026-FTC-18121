@@ -41,6 +41,21 @@ public class Shooter {
     // IDLE ROLL: when not shooting, keep the flywheel turning slowly so spin-up starts from here, not 0.
     public static double IDLE_RPM = 1500.0;      // true wh eel rpm; 0 = coast to a stop when idle
 
+    // ===== SHOOTING WHILE MOVING (all editable live in Panels / Dashboard) =====
+    // A ball leaves the robot carrying the robot's own velocity, so a moving robot that aims straight at the
+    // goal misses in the direction it's moving. To cancel that, the turret aims at a "virtual" goal shifted
+    // AGAINST the robot's motion: goal - velocity x flight time. Turning the robot is countered too: the
+    // turret is turned the opposite way ahead of time, so it doesn't lag behind while the robot spins.
+    public static boolean MOVING_SHOT_COMP = true;     // false = aim straight at the goal (old behaviour)
+    public static double LEAD_GAIN = 1.0;               // 1 = full lead; lower if it over-corrects, 0 = off
+    public static double BALL_SPEED_IN_PER_S = 150.0;   // ball's average speed toward the goal: flight time = distance / this.
+                                                        // Shots land BEHIND the motion -> lower it; AHEAD -> raise it.
+    public static boolean LEAD_ADJUSTS_RPM = true;      // also take the speed from the virtual goal's distance
+                                                        // (driving toward the goal -> a bit less rpm)
+    public static double TURN_LEAD_S = 0.08;            // turret turns against the robot's rotation this far ahead (s); 0 = off
+    public static double VELOCITY_SMOOTHING = 0.3;      // 0-1: share of each new velocity reading used (1 = raw, noisier)
+    public static double MAX_VALID_SPEED_IN_S = 150.0;  // faster than this = a pose reset (D-pad down), not motion: ignored
+
     public ShooterState shooterState = ShooterState.STOW;
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
 
@@ -70,19 +85,42 @@ public class Shooter {
         if (isShooting()) sinceShooting.reset();
         boolean goHome = sinceShooting.seconds() >= HOME_DELAY_S;
 
+        updateVelocity();
+
+        // Shooting while moving: aim at the goal shifted against the robot's velocity (see MOVING_SHOT_COMP).
+        double aimX = targetX, aimY = targetY;
+        leadIn = 0.0;
+        if (MOVING_SHOT_COMP && BALL_SPEED_IN_PER_S > 1.0) {
+            double dist = Math.hypot(targetX - drive.getX(), targetY - drive.getY());
+            for (int i = 0; i < 2; i++) {   // flight time depends on the distance to the virtual goal: refine once
+                double flightS = dist / BALL_SPEED_IN_PER_S;
+                aimX = targetX - LEAD_GAIN * velX * flightS;
+                aimY = targetY - LEAD_GAIN * velY * flightS;
+                dist = Math.hypot(aimX - drive.getX(), aimY - drive.getY());
+            }
+            leadIn = Math.hypot(aimX - targetX, aimY - targetY);
+        }
+
         calculatedShot = ShooterCalculator.solve(
+                drive.getX(), drive.getY(), drive.getHeadingRad(),
+                aimX, aimY,
+                turret.getAngleRad(), aimCorrectionRad);
+        // speed from the virtual goal's distance, or from the real goal's
+        rpmShot = (LEAD_ADJUSTS_RPM || leadIn == 0.0) ? calculatedShot : ShooterCalculator.solve(
                 drive.getX(), drive.getY(), drive.getHeadingRad(),
                 targetX, targetY,
                 turret.getAngleRad(), aimCorrectionRad);
+        // turning: turn the turret the opposite way ahead of time so it keeps up
+        turnLeadRad = MOVING_SHOT_COMP ? -velHeading * TURN_LEAD_S : 0.0;
 
         switch (shooterState) {
             case SHOOT:
-                azimuthAngle = calculatedShot.turretAngleRad;
+                azimuthAngle = calculatedShot.turretAngleRad + turnLeadRad;
                 flywheelVel = shotRpm() + flywheelBias;
                 break;
             case IDLE:
                 if (TRACK_WHEN_IDLE) {
-                    azimuthAngle = calculatedShot.turretAngleRad;
+                    azimuthAngle = calculatedShot.turretAngleRad + turnLeadRad;
                 } else if (goHome) {
                     azimuthAngle = Math.toRadians(HOME_DEG);   // hold where it is for HOME_DELAY_S, then park
                 }
@@ -102,9 +140,39 @@ public class Shooter {
         flywheel.update();
     }
 
+    // ===== Robot velocity, measured from the pose every loop (works in auto and TeleOp) =====
+    private final ElapsedTime velClock = new ElapsedTime();
+    private double lastX = Double.NaN, lastY, lastHeading, lastT;
+    private double velX = 0.0, velY = 0.0, velHeading = 0.0;   // in/s (field frame), rad/s (+ = CCW)
+    private double leadIn = 0.0, turnLeadRad = 0.0;             // for telemetry
+    private ShooterCalculator.ShotSolution rpmShot;
+
+    private void updateVelocity() {
+        double x = drive.getX(), y = drive.getY(), h = drive.getHeadingRad(), t = velClock.seconds();
+        if (!Double.isNaN(lastX)) {
+            double dt = t - lastT;
+            if (dt > 1e-3) {
+                double vx = (x - lastX) / dt, vy = (y - lastY) / dt;
+                double w = ShooterCalculator.wrap(h - lastHeading) / dt;
+                if (Math.hypot(vx, vy) > MAX_VALID_SPEED_IN_S || Math.abs(w) > 4 * Math.PI) {
+                    velX = velY = velHeading = 0.0;   // pose was reset (jump), not real motion
+                } else {
+                    double a = Math.max(0.0, Math.min(1.0, VELOCITY_SMOOTHING));
+                    velX += a * (vx - velX);
+                    velY += a * (vy - velY);
+                    velHeading += a * (w - velHeading);
+                }
+            } else {
+                return;   // same instant: keep the last reading
+            }
+        }
+        lastX = x; lastY = y; lastHeading = h; lastT = t;
+    }
+
     /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
     public double shotRpm() {
         if (!Double.isNaN(lockedRpm)) return lockedRpm;
+        if (USE_SHOT_MAP && rpmShot != null) return rpmShot.rpm;
         if (USE_SHOT_MAP && calculatedShot != null) return calculatedShot.rpm;
         return farShot ? FAR_RPM : CLOSE_RPM;
     }
@@ -189,6 +257,10 @@ public class Shooter {
             telemetry.addData("Shot speed", "%s  %.0f rpm   (Back toggles)", shotName(), shotRpm());
         }
         telemetry.addData("Distance", "%.1f in", calculatedShot.distanceIn);
+        telemetry.addData("Moving shot", MOVING_SHOT_COMP
+                ? String.format("speed %.0f in/s, aim shifted %.1f in | turning %.0f deg/s, turret lead %+.1f deg",
+                        Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
+                : "OFF (MOVING_SHOT_COMP)");
         telemetry.addData("Turret", "%.1f / %.1f deg%s",
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(azimuthAngle + turretBias),
                 calculatedShot.reachable ? "" : " (target outside turret travel)");
