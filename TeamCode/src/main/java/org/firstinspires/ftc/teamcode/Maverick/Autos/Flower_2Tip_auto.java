@@ -80,20 +80,20 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -55;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_RPM_TRIM = -67;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
-    public static double POINT5_RPM_TRIM = -65.00;           // rpm added to the shot speed (negative = lower)
+    public static double POINT5_RPM_TRIM = -80.00;           // rpm added to the shot speed (negative = lower)
     // Preload volley trims (0 = none):
-    public static double PRELOAD_RPM_TRIM = 10.0;             // rpm added to the shot speed (negative = lower)
+    public static double PRELOAD_RPM_TRIM = 0.0;             // rpm added to the shot speed (negative = lower)
     public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
 
     // ===== Transfer feed power for each shooting period (1.0 = max; 0.6 = Transfer.FEED_POWER) =====
     public static double PRELOAD_FEED_POWER = 1;           // 1. preloads
     public static double POINT5_FEED_POWER = 1;            // 2. point 5 (and while driving into the top flower)
-    public static double TOP_FEED_POWER = 1;               // 3. top flower, shooting while intaking
-    public static double TOP_FIRST_HALF_FEED_POWER = 1;    // 4. half-and-half, before the move
+    public static double TOP_FEED_POWER = 0.8;               // 3. top flower, shooting while intaking
+    public static double TOP_FIRST_HALF_FEED_POWER = 0.8;    // 4. half-and-half, before the move
     // (5. half-and-half after the move: TOP_SECOND_HALF_FEED_POWER above)
 
     // ===== Intake roller power for each period (fraction of Intake.INTAKE_MAX_POWER: 1.0 = full) =====
