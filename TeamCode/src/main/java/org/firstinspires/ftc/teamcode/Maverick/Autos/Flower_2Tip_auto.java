@@ -54,7 +54,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Timings (seconds) =====
     public static double READY_RPM = 40.0;   // start feeding once the flywheel is within this of the shot rpm
     public static double REV_MAX_S = 1.3;    // safety: feed anyway after this long, so it can never hang
-    public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
+    public static double UNJAM_S = 0;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     // ===== Shoot times: one per shooting period (gate open + transfer feeding), each tuned on its own =====
     public static double PRELOAD_SHOOT_S = 3.05;      // 1. start: the 4 preloads
@@ -62,14 +62,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double POINT5_SHOOT_S = 3.2;     // 2. end of path 5: the 4 first-flower balls > then it
                                                      //    stays on and keeps feeding into the flower
     // Top flower: ram in and intake (NOT shooting), stop, then shoot. The flywheel revs the whole time.
-    public static double TOP_INTAKE_S = 1.6;          //    intake time at the top flower (not shooting)
+    public static double TOP_INTAKE_S = 2;          //    intake time at the top flower (not shooting)
     public static double TOP_SETTLE_S = 0.3;          //    after intaking: hold still at least this long before shooting
     public static double TOP_STOPPED_SPEED_IN_S = 1.0;//    ...and until the robot is slower than this (in/s)
     public static double TOP_SETTLE_MAX_S = 1;      //    ...but never wait longer than this
-    public static double TOP_SHOOT_S = 4.0;           // 3. at the top flower, stopped: feeding (was 6 s shooting
+    public static double TOP_SHOOT_S = 1.5;           // 3. at the top flower, stopped: feeding (was 6 s shooting
                                                       //    WHILE intaking; the 2.1 s of intaking is now separate)
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
-    public static double TOP_SECOND_HALF_S = 2;    // 5. half-and-half: after the move left
+    public static double TOP_SECOND_HALF_S = 3.25;    // 5. half-and-half: after the move left
     public static double TOP_SECOND_HALF_FEED_POWER = 1;   // transfer power for period 5 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
@@ -80,20 +80,20 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -67;        // rpm added to the shot speed (negative = lower)
-    public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
+    public static double TOP_FLOWER_RPM_TRIM = -56.67;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_TURRET_TRIM_DEG = -2.5;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
-    public static double POINT5_RPM_TRIM = -80.00;           // rpm added to the shot speed (negative = lower)
+    public static double POINT5_RPM_TRIM = -67.00;           // rpm added to the shot speed (negative = lower)
     // Preload volley trims (0 = none):
-    public static double PRELOAD_RPM_TRIM = 0.0;             // rpm added to the shot speed (negative = lower)
+    public static double PRELOAD_RPM_TRIM = -15.0;             // rpm added to the shot speed (negative = lower)
     public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
 
     // ===== Transfer feed power for each shooting period (1.0 = max; 0.6 = Transfer.FEED_POWER) =====
     public static double PRELOAD_FEED_POWER = 1;           // 1. preloads
     public static double POINT5_FEED_POWER = 1;            // 2. point 5 (and while driving into the top flower)
-    public static double TOP_FEED_POWER = 0.8;               // 3. top flower, shooting while intaking
-    public static double TOP_FIRST_HALF_FEED_POWER = 0.8;    // 4. half-and-half, before the move
+    public static double TOP_FEED_POWER = 1;               // 3. top flower, shooting while intaking
+    public static double TOP_FIRST_HALF_FEED_POWER = 0;    // 4. half-and-half, before the move
     // (5. half-and-half after the move: TOP_SECOND_HALF_FEED_POWER above)
 
     // ===== Intake roller power for each period (fraction of Intake.INTAKE_MAX_POWER: 1.0 = full) =====
