@@ -57,15 +57,15 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     // ===== Shoot times: one per shooting period (gate open + transfer feeding), each tuned on its own =====
-    public static double PRELOAD_SHOOT_S = 3.93;      // 1. start: the 4 preloads
+    public static double PRELOAD_SHOOT_S = 3.15;      // 1. start: the 4 preloads
     public static double POINT5_SETTLE_S = 0.3;      //    end of path 5: wait this long after stopping, then shoot
-    public static double POINT5_SHOOT_S = 4.06;     // 2. end of path 5: the 4 first-flower balls > then it
+    public static double POINT5_SHOOT_S = 3.2;     // 2. end of path 5: the 4 first-flower balls > then it
                                                      //    stays on and keeps feeding into the flower
     // Top flower: the 4 balls from this flower, in three periods:
-    public static double TOP_INTAKE_SHOOT_S = 4;   // 3. at the top flower: feeding WHILE still intaking
+    public static double TOP_INTAKE_SHOOT_S = 6;   // 3. at the top flower: feeding WHILE still intaking
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
     public static double TOP_SECOND_HALF_S = 0.5;    // 5. half-and-half: after the move left
-    public static double TOP_SECOND_HALF_FEED_POWER = 0.75;   // transfer power for period 5 only (1.0 = max)
+    public static double TOP_SECOND_HALF_FEED_POWER = 1;   // transfer power for period 5 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
     // ===== Shimmy at both flowers: ONE switch. Off = no shimmy anywhere, and no time spent on it. =====
@@ -75,7 +75,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -55;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_RPM_TRIM = -43;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
@@ -122,12 +122,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 28.85;
+    public static double PARK_AT_S = 29.3;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 0.60;
+    public static double PATH_STUCK_S = 0.40;
     public static double STUCK_MOVE_IN = 1.0;
     public static double STUCK_TURN_DEG = 5.0;
 
