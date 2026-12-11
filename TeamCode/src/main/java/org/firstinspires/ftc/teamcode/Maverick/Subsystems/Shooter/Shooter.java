@@ -240,6 +240,9 @@ public class Shooter {
         return farShot ? "FAR" : "CLOSE";
     }
 
+    /** Robot speed measured from the pose (in/s), smoothed. 0 when still. */
+    public double getRobotSpeedInS() { return Math.hypot(velX, velY); }
+
     public Turret getTurret() { return turret; }
     public Flywheel getFlywheel() { return flywheel; }
     public ShooterCalculator.ShotSolution getShot() { return calculatedShot; }
