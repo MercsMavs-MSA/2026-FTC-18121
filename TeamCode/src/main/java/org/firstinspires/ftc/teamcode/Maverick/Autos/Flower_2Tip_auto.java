@@ -75,7 +75,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -43;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_RPM_TRIM = -35;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -7;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
