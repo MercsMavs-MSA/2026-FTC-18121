@@ -29,6 +29,7 @@ import java.util.List;
  * Both schemes: Circle (B) on either gamepad toggles the flower up / down.
  * Both schemes: holding RT, the controller vibrates once the flywheel is within 200 rpm of target,
  *               until the feed button (A / Cross) is pressed.
+ * Both schemes: while the feed button (A / Cross) is held, Pedro holds the robot in place (no driving).
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),
@@ -171,8 +172,10 @@ public class Robot extends OpMode {
         // intake / transfer / shooter; returns true while shooting
         boolean shooting = TWO_DRIVER ? twoDriverControls() : oneDriverControls();
 
-        // Position Hold using PedroPathing while Square (X) is held on either gamepad
-        boolean holdRequested = gamepad1.x || gamepad2.x;
+        // Position Hold using PedroPathing while the open gate + feed button (A / Cross) is held, so the robot
+        // can't be pushed (or drift) off its spot while shooting. Same button(s) that feed: gamepad 1 A in the
+        // one-driver scheme, either gamepad's A in the two-driver scheme.
+        boolean holdRequested = gamepad1.a || (TWO_DRIVER && gamepad2.a);
         if (holdRequested) {
             if (!holdingPosition) {
                 holdingPosition = true;
