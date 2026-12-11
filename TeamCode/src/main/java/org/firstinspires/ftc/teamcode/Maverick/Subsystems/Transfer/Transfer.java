@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 @Configurable
-@Config         
+@Config
 public class Transfer {
 
     public enum State {
