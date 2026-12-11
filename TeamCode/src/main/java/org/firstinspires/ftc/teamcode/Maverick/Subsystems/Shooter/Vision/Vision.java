@@ -53,8 +53,8 @@ public class Vision {
     // The first few readings after a reset skip the outlier check. Without this, an aim error bigger than
     // OUTLIER_DEG (e.g. on the far / top CELL) was rejected forever, since the correction starts at 0.
     public static int ACCEPT_FIRST_READINGS = 3;
-    public static double MAX_TURRET_SPEED_DEG_S = 20.0;
-    public static double MAX_ROBOT_TURN_DEG_S = 30.0;
+    public static double MAX_TURRET_SPEED_DEG_S = 35;
+    public static double MAX_ROBOT_TURN_DEG_S = 35.0;
     public static double MAX_FRAME_AGE_MS = 100.0;
 
     /** Each tag's position along its CELL's row, inches from the row center. */
