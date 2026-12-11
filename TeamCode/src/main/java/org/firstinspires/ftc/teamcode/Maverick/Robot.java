@@ -203,6 +203,7 @@ public class Robot extends OpMode {
             TARGET_Y = FieldConstants.aimY(ALLIANCE, hiveState);
         }
         shooter.setTarget(TARGET_X, TARGET_Y);
+        shooter.teleopTopCell = hiveState == FieldConstants.HiveState.B;   // top CELL: top-close rpm trim on
 
         // Odometry aims; vision (if on) nudges the aim onto the up CELL's tags.
         if (USE_VISION && vision != null) {

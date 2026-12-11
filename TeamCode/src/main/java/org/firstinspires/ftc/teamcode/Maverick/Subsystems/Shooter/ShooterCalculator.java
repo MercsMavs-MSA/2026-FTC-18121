@@ -39,6 +39,22 @@ public class ShooterCalculator {
     public static double AngleMedShotMap = 0.0;     // rows 60-96 in
     public static double AngleFarShotMap = 0.0;     // rows 108-132 in
 
+    // ===== TOP CLOSE RPM TRIM, TELEOP ONLY =====
+    // TeleOp was overshooting from close range on the TOP only (the bottom is right). This rpm is added to the
+    // close rows (24-48 in) when TeleOp is aiming at the top CELL (cell B: the top for red, mirrored for blue),
+    // fading to 0 by the 60 in row. Negative = less rpm. Editable live in Panels / Dashboard.
+    public static double TopCloseRpmTrim = -50.0;
+
+    /** TeleOp top-close rpm trim for this distance (rpm), blended between rows like the shot map. */
+    public static double topCloseTrimRpm(double distanceIn) {
+        double[][] t = new double[SHOT_TABLE.length][2];
+        for (int i = 0; i < SHOT_TABLE.length; i++) {
+            t[i][0] = SHOT_TABLE[i][0];
+            t[i][1] = (int) SHOT_TABLE[i][2] == 0 ? TopCloseRpmTrim : 0.0;
+        }
+        return rpmAt(t, distanceIn);
+    }
+
     /** The TeleOp turret angle bias for this distance, radians (+ = left / CCW), blended between rows. */
     public static double angleBiasRad(double distanceIn) {
         double[][] t = new double[SHOT_TABLE.length][2];

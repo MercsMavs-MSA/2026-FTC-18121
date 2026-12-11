@@ -65,6 +65,9 @@ public class Shooter {
     // it stays false in the autos, which have their own trims.
     public boolean useTeleopAngleBias = false;
     private double angleBiasRad = 0.0;   // the bias used this loop, for telemetry
+    // TeleOp sets this every loop: true while aiming at the top CELL (cell B). Turns on the top-close rpm trim.
+    public boolean teleopTopCell = false;
+    private double topCloseTrimRpm = 0.0;   // the trim used this loop (rpm), for telemetry
     private double aimCorrectionRad = 0.0;   // from Vision (set every loop by setAimCorrection; 0 = no correction)
 
     private final Flywheel flywheel;
@@ -118,6 +121,9 @@ public class Shooter {
                 drive.getX(), drive.getY(), drive.getHeadingRad(),
                 targetX, targetY,
                 turret.getAngleRad(), aimCorrectionRad);
+        // TeleOp only, top CELL only: the close-range rpm trim (ShooterCalculator.TopCloseRpmTrim)
+        topCloseTrimRpm = (useTeleopAngleBias && teleopTopCell)
+                ? ShooterCalculator.topCloseTrimRpm(rpmShot.distanceIn) : 0.0;
         // turning: turn the turret the opposite way ahead of time so it keeps up
         turnLeadRad = MOVING_SHOT_COMP ? -velHeading * TURN_LEAD_S : 0.0;
 
@@ -180,7 +186,7 @@ public class Shooter {
     /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
     public double shotRpm() {
         if (!Double.isNaN(lockedRpm)) return lockedRpm;
-        if (USE_SHOT_MAP && rpmShot != null) return rpmShot.rpm;
+        if (USE_SHOT_MAP && rpmShot != null) return rpmShot.rpm + topCloseTrimRpm;
         if (USE_SHOT_MAP && calculatedShot != null) return calculatedShot.rpm;
         return farShot ? FAR_RPM : CLOSE_RPM;
     }
@@ -269,6 +275,8 @@ public class Shooter {
         }
         telemetry.addData("Distance", "%.1f in", calculatedShot.distanceIn);
         if (useTeleopAngleBias) telemetry.addData("Angle bias (TeleOp)", "%+.1f deg (+ = left)", Math.toDegrees(angleBiasRad));
+        if (useTeleopAngleBias) telemetry.addData("Top close trim (TeleOp)", teleopTopCell
+                ? String.format("%+.0f rpm", topCloseTrimRpm) : "off (bottom CELL)");
         telemetry.addData("Moving shot", MOVING_SHOT_COMP
                 ? String.format("speed %.0f in/s, aim shifted %.1f in | turning %.0f deg/s, turret lead %+.1f deg",
                         Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
