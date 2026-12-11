@@ -57,7 +57,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double UNJAM_S = 0.08;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     // ===== Shoot times: one per shooting period (gate open + transfer feeding), each tuned on its own =====
-    public static double PRELOAD_SHOOT_S = 3.15;      // 1. start: the 4 preloads
+    public static double PRELOAD_SHOOT_S = 3.05;      // 1. start: the 4 preloads
     public static double POINT5_SETTLE_S = 0.3;      //    end of path 5: wait this long after stopping, then shoot
     public static double POINT5_SHOOT_S = 3.2;     // 2. end of path 5: the 4 first-flower balls > then it
                                                      //    stays on and keeps feeding into the flower
@@ -65,11 +65,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double TOP_INTAKE_S = 1.6;          //    intake time at the top flower (not shooting)
     public static double TOP_SETTLE_S = 0.3;          //    after intaking: hold still at least this long before shooting
     public static double TOP_STOPPED_SPEED_IN_S = 1.0;//    ...and until the robot is slower than this (in/s)
-    public static double TOP_SETTLE_MAX_S = 0.8;      //    ...but never wait longer than this
-    public static double TOP_SHOOT_S = 6.0;           // 3. at the top flower, stopped: feeding (was 6 s shooting
+    public static double TOP_SETTLE_MAX_S = 1;      //    ...but never wait longer than this
+    public static double TOP_SHOOT_S = 4.0;           // 3. at the top flower, stopped: feeding (was 6 s shooting
                                                       //    WHILE intaking; the 2.1 s of intaking is now separate)
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
-    public static double TOP_SECOND_HALF_S = 0.5;    // 5. half-and-half: after the move left
+    public static double TOP_SECOND_HALF_S = 2;    // 5. half-and-half: after the move left
     public static double TOP_SECOND_HALF_FEED_POWER = 1;   // transfer power for period 5 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
