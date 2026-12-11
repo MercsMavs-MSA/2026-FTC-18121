@@ -85,10 +85,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
 
     // ===== Transfer feed power for each shooting period (1.0 = max; 0.6 = Transfer.FEED_POWER) =====
-    public static double PRELOAD_FEED_POWER = 0.6;           // 1. preloads
-    public static double POINT5_FEED_POWER = 0.6;            // 2. point 5 (and while driving into the top flower)
-    public static double TOP_FEED_POWER = 0.6;               // 3. top flower, shooting while intaking
-    public static double TOP_FIRST_HALF_FEED_POWER = 0.6;    // 4. half-and-half, before the move
+    public static double PRELOAD_FEED_POWER = 1;           // 1. preloads
+    public static double POINT5_FEED_POWER = 1;            // 2. point 5 (and while driving into the top flower)
+    public static double TOP_FEED_POWER = 1;               // 3. top flower, shooting while intaking
+    public static double TOP_FIRST_HALF_FEED_POWER = 1;    // 4. half-and-half, before the move
     // (5. half-and-half after the move: TOP_SECOND_HALF_FEED_POWER above)
 
     // ===== Intake roller power for each period (fraction of Intake.INTAKE_MAX_POWER: 1.0 = full) =====
