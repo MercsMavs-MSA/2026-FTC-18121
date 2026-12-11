@@ -27,9 +27,9 @@ public class ShooterCalculator {
 
     // ===== SHOT MAP MODIFIERS: rpm taken off each band of the shot map. Editable live in Panels
     //       (Configurables) and FTC Dashboard; a change takes effect on the next loop. =====
-    public static double MinusCloseShotMap = 230;     // rows 24-48 in
+    public static double MinusCloseShotMap = 250;     // rows 24-48 in
     public static double MinusMedShotMap = 200;    // rows 60-96 in
-    public static double MinusFarShotMap = 100;    // rows 108-132 in
+    public static double MinusFarShotMap = 110;    // rows 108-132 in
 
     // ===== SHOT MAP: { distance to the target (in), BASE flywheel speed (TRUE wheel rpm), band } =====
     // band: 0 = close (minus MinusCloseShotMap), 1 = medium (MinusMedShotMap), 2 = far (MinusFarShotMap).
