@@ -62,11 +62,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double POINT5_SHOOT_S = 3.2;     // 2. end of path 5: the 4 first-flower balls > then it
                                                      //    stays on and keeps feeding into the flower
     // Top flower: ram in and intake (NOT shooting), stop, then shoot. The flywheel revs the whole time.
-    public static double TOP_INTAKE_S = 2.1;          //    intake time at the top flower (not shooting)
+    public static double TOP_INTAKE_S = 1.6;          //    intake time at the top flower (not shooting)
     public static double TOP_SETTLE_S = 0.3;          //    after intaking: hold still at least this long before shooting
     public static double TOP_STOPPED_SPEED_IN_S = 1.0;//    ...and until the robot is slower than this (in/s)
     public static double TOP_SETTLE_MAX_S = 0.8;      //    ...but never wait longer than this
-    public static double TOP_SHOOT_S = 4.0;           // 3. at the top flower, stopped: feeding (was 6 s shooting
+    public static double TOP_SHOOT_S = 6.0;           // 3. at the top flower, stopped: feeding (was 6 s shooting
                                                       //    WHILE intaking; the 2.1 s of intaking is now separate)
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
     public static double TOP_SECOND_HALF_S = 0.5;    // 5. half-and-half: after the move left
@@ -115,7 +115,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double P3_X = 28.6094, P3_Y = 46.941, P3_H = -178.7859;
     public static double P4_X = 29.4968, P4_Y = 118.8584, P4_H = 89.293;
     public static double P5_X = 46.8295, P5_Y = 125.3387, P5_H = 90;             // point 5: shoot here
-    public static double P6_X = 46.6527, P6_Y = 132.3124, P6_H = 90;             // top flower
+    public static double P6_X = 46.6527, P6_Y = 130.8124, P6_H = 90;             // top flower
     public static double P7_X = 17.6517, P7_Y = 101.3463, P7_H = 90;             // park, step 1
     public static double P8_X = 10.3638, P8_Y = 100.8925, P8_H = 3.5626;         // park
 
