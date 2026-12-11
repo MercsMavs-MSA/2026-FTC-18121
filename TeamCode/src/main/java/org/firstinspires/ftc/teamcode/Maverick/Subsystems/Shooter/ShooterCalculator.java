@@ -27,7 +27,7 @@ public class ShooterCalculator {
 
     // ===== SHOT MAP MODIFIERS: rpm taken off each band of the shot map. Editable live in Panels
     //       (Configurables) and FTC Dashboard; a change takes effect on the next loop. =====
-    public static double MinusCloseShotMap = 212.5;     // rows 24-48 in
+    public static double MinusCloseShotMap = 220;     // rows 24-48 in
     public static double MinusMedShotMap = 140;    // rows 60-96 in
     public static double MinusFarShotMap = 110;    // rows 108-132 in
 
