@@ -61,6 +61,10 @@ public class Shooter {
 
     public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
+    // true = use ShooterCalculator's per-distance turret angle biases. Only TeleOp (Robot.java) sets this;
+    // it stays false in the autos, which have their own trims.
+    public boolean useTeleopAngleBias = false;
+    private double angleBiasRad = 0.0;   // the bias used this loop, for telemetry
     private double aimCorrectionRad = 0.0;   // from Vision (set every loop by setAimCorrection; 0 = no correction)
 
     private final Flywheel flywheel;
@@ -101,10 +105,14 @@ public class Shooter {
             leadIn = Math.hypot(aimX - targetX, aimY - targetY);
         }
 
+        // TeleOp only: the shot map's per-distance turret angle bias (ShooterCalculator.Angle*ShotMap)
+        angleBiasRad = useTeleopAngleBias
+                ? ShooterCalculator.angleBiasRad(Math.hypot(aimX - drive.getX(), aimY - drive.getY())) : 0.0;
+
         calculatedShot = ShooterCalculator.solve(
                 drive.getX(), drive.getY(), drive.getHeadingRad(),
                 aimX, aimY,
-                turret.getAngleRad(), aimCorrectionRad);
+                turret.getAngleRad(), aimCorrectionRad + angleBiasRad);
         // speed from the virtual goal's distance, or from the real goal's
         rpmShot = (LEAD_ADJUSTS_RPM || leadIn == 0.0) ? calculatedShot : ShooterCalculator.solve(
                 drive.getX(), drive.getY(), drive.getHeadingRad(),
@@ -260,6 +268,7 @@ public class Shooter {
             telemetry.addData("Shot speed", "%s  %.0f rpm   (Back toggles)", shotName(), shotRpm());
         }
         telemetry.addData("Distance", "%.1f in", calculatedShot.distanceIn);
+        if (useTeleopAngleBias) telemetry.addData("Angle bias (TeleOp)", "%+.1f deg (+ = left)", Math.toDegrees(angleBiasRad));
         telemetry.addData("Moving shot", MOVING_SHOT_COMP
                 ? String.format("speed %.0f in/s, aim shifted %.1f in | turning %.0f deg/s, turret lead %+.1f deg",
                         Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))

@@ -107,6 +107,7 @@ public class Robot extends OpMode {
         intake = new Intake(hardwareMap);
         transfer = new Transfer(hardwareMap);
         shooter = new Shooter(hardwareMap, drive);
+        shooter.useTeleopAngleBias = true;   // TeleOp only: ShooterCalculator.Angle*ShotMap turret biases
         if (USE_VISION) vision = new Vision(hardwareMap);
 
         telemetry.addData("Status", "Initialized");

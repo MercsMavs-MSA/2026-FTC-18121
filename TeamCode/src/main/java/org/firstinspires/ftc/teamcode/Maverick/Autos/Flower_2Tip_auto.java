@@ -63,6 +63,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
                                                      //    stays on and keeps feeding into the flower
     // Top flower: ram in and intake (NOT shooting), stop, then shoot. The flywheel revs the whole time.
     public static double TOP_INTAKE_S = 2;          //    intake time at the top flower (not shooting)
+    // Top flower back-out + re-ram (replaces the side shimmy there): after ramming in, back straight out
+    // TOP_BACKOUT_IN, then ram straight back in. All inside TOP_INTAKE_S.
+    public static boolean TOP_BACKOUT = true;          // false = just stay in the flower
+    public static double TOP_BACKOUT_IN = 4.0;         // how far to back out (inches)
+    public static double TOP_BACKOUT_AFTER_S = 0.4;    // intake this long after the first ram before backing out
+    public static double TOP_BACKOUT_S = 0.35;         // time allowed to back out before ramming back in
     public static double TOP_SETTLE_S = 0.3;          //    after intaking: hold still at least this long before shooting
     public static double TOP_STOPPED_SPEED_IN_S = 1.0;//    ...and until the robot is slower than this (in/s)
     public static double TOP_SETTLE_MAX_S = 1;      //    ...but never wait longer than this
@@ -74,19 +80,19 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
     // ===== Shimmy at both flowers: ONE switch. Off = no shimmy anywhere, and no time spent on it. =====
-    public static boolean SHIMMY = false;
-    public static double SHIMMY_IN = 3.3;       // top flower: slide this far to the robot's RIGHT and back while intaking
+    public static boolean SHIMMY = false;   // first flower only now (the top flower uses TOP_BACKOUT)
+    public static double SHIMMY_IN = 3.3;       // (no longer used: the top flower backs out instead) slide this far to the robot's RIGHT and back while intaking
                                               // (negative = left first)
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -56.67;        // rpm added to the shot speed (negative = lower)
-    public static double TOP_FLOWER_TURRET_TRIM_DEG = -2.5;   // turret aim (negative = more RIGHT, + = left)
+    public static double TOP_FLOWER_RPM_TRIM = -46.67;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_TURRET_TRIM_DEG = -1 ;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
-    public static double POINT5_RPM_TRIM = -67.00;           // rpm added to the shot speed (negative = lower)
+    public static double POINT5_RPM_TRIM = -50.0;           // rpm added to the shot speed (negative = lower)
     // Preload volley trims (0 = none):
-    public static double PRELOAD_RPM_TRIM = -15.0;             // rpm added to the shot speed (negative = lower)
+    public static double PRELOAD_RPM_TRIM = -25.0;             // rpm added to the shot speed (negative = lower)
     public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
 
     // ===== Transfer feed power for each shooting period (1.0 = max; 0.6 = Transfer.FEED_POWER) =====
@@ -133,7 +139,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
     public static double PATH_STUCK_S = 0.40;
-    public static double STUCK_MOVE_IN = 1.0;
+    public static double STUCK_MOVE_IN = 0.6;
     public static double STUCK_TURN_DEG = 5.0;
 
     public static boolean USE_FAR_RPM = false;
@@ -262,11 +268,23 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     intake.setIntakeScale(TOP_INTAKE_SCALE);
                     volleyStep = "intaking at the top flower (revving, not shooting)";
                 }),
-                // Shimmy (only if SHIMMY): SHIMMY_IN to the robot's right, then back to point 6.
-                instant(() -> follower.hold(SHIMMY ? shimmyPose(point6, SHIMMY_IN) : point6)),
-                waitMs(ms(SHIMMY ? SHIMMY_LEG_S : 0.0)),
+                // Back out + re-ram (instead of the side shimmy): intake a moment, back straight out
+                // TOP_BACKOUT_IN, then ram straight back into the flower, and intake the rest of TOP_INTAKE_S.
                 instant(() -> follower.hold(point6)),
-                waitMs(ms(Math.max(0.0, TOP_INTAKE_S - (SHIMMY ? SHIMMY_LEG_S : 0.0)))),   // intake time
+                waitMs(ms(TOP_BACKOUT ? TOP_BACKOUT_AFTER_S : 0.0)),
+                instant(() -> {
+                    if (!TOP_BACKOUT) return;
+                    follower.hold(backPose(point6, TOP_BACKOUT_IN));
+                    volleyStep = "backing out of the top flower";
+                }),
+                waitMs(ms(TOP_BACKOUT ? TOP_BACKOUT_S : 0.0)),
+                TOP_BACKOUT ? followOrTimeout(reRamPath()) : instant(() -> { }),
+                instant(() -> {
+                    follower.hold(point6);
+                    volleyStep = "intaking at the top flower (revving, not shooting)";
+                }),
+                waitMs(ms(Math.max(0.0, TOP_INTAKE_S
+                        - (TOP_BACKOUT ? TOP_BACKOUT_AFTER_S + TOP_BACKOUT_S : 0.0)))),   // rest of the intake time
 
                 // ---- STOP: hold the spot the robot is at NOW (not point 6, which is inside the flower, so it
                 //      stops pushing into it), unjam, and wait until it has actually stopped moving. ----
@@ -708,6 +726,18 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // RAM_SECOND_FLOWER: path 6 (into the top flower) doesn't brake at its end, so the robot hits the
     // flower at speed. Path 5 still brakes normally, since the robot shoots there.
     public static boolean RAM_SECOND_FLOWER = true;
+
+    /** The pose `inches` straight BEHIND p (opposite its heading), same heading. */
+    private static Pose backPose(Pose p, double inches) {
+        double h = p.heading();
+        return new Pose(p.x() - inches * Math.cos(h), p.y() - inches * Math.sin(h), h);
+    }
+
+    /** Top flower re-ram: from the backed-out pose straight back into point 6, no braking (like path 6). */
+    private Path reRamPath() {
+        Path p = Paths.line(backPose(point6, TOP_BACKOUT_IN), point6).constant(point6);
+        return p.with(Constants.foresightConfig.brakeAtEnd.at(false));
+    }
 
     public Path path6() {
         Path p = Paths.line(point5, point6).constant(point6);

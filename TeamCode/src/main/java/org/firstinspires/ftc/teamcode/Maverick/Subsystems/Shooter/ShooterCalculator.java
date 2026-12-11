@@ -31,6 +31,25 @@ public class ShooterCalculator {
     public static double MinusMedShotMap = 140;    // rows 60-96 in
     public static double MinusFarShotMap = 110;    // rows 108-132 in
 
+    // ===== TURRET ANGLE BIASES, TELEOP ONLY (degrees, + = aim more LEFT / CCW, - = more RIGHT) =====
+    // One per band, same bands as the rpm modifiers above. Blended smoothly between rows, so there's no
+    // jump at a band edge. Only used when Shooter.useTeleopAngleBias is true, which only TeleOp
+    // (Robot.java) sets: the autos have their own trims. Editable live in Panels / Dashboard.
+    public static double AngleCloseShotMap = 0.0;   // rows 24-48 in
+    public static double AngleMedShotMap = 0.0;     // rows 60-96 in
+    public static double AngleFarShotMap = 0.0;     // rows 108-132 in
+
+    /** The TeleOp turret angle bias for this distance, radians (+ = left / CCW), blended between rows. */
+    public static double angleBiasRad(double distanceIn) {
+        double[][] t = new double[SHOT_TABLE.length][2];
+        for (int i = 0; i < SHOT_TABLE.length; i++) {
+            int band = (int) SHOT_TABLE[i][2];
+            t[i][0] = SHOT_TABLE[i][0];
+            t[i][1] = band == 0 ? AngleCloseShotMap : band == 1 ? AngleMedShotMap : AngleFarShotMap;
+        }
+        return Math.toRadians(rpmAt(t, distanceIn));   // same row interpolation as the rpm
+    }
+
     // ===== SHOT MAP: { distance to the target (in), BASE flywheel speed (TRUE wheel rpm), band } =====
     // band: 0 = close (minus MinusCloseShotMap), 1 = medium (MinusMedShotMap), 2 = far (MinusFarShotMap).
     // Linear interpolation between rows; below the first row / above the last, the end value is used.
