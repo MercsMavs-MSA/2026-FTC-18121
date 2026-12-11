@@ -27,8 +27,8 @@ public class ShooterCalculator {
 
     // ===== SHOT MAP MODIFIERS: rpm taken off each band of the shot map. Editable live in Panels
     //       (Configurables) and FTC Dashboard; a change takes effect on the next loop. =====
-    public static double MinusCloseShotMap = 220;     // rows 24-48 in
-    public static double MinusMedShotMap = 175;    // rows 60-96 in
+    public static double MinusCloseShotMap = 225;     // rows 24-48 in
+    public static double MinusMedShotMap = 160;    // rows 60-96 in
     public static double MinusFarShotMap = 110;    // rows 108-132 in
 
     // ===== TURRET ANGLE BIASES, TELEOP ONLY (degrees, + = aim more LEFT / CCW, - = more RIGHT) =====
