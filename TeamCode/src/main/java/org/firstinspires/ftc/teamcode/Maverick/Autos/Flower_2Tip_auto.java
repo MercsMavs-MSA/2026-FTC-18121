@@ -129,7 +129,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Park: the corner end of the parking zone (zone is about x 1.3-12.9, y 95.9-118.6). Was y 101.3 / 100.9,
     // the inner end; 113.62 is the same distance in from the far edge. Turns to P8_H while driving to point 7.
     public static double P7_X = 17.6517, P7_Y = 113.62, P7_H = 90;               // park, step 1 (P7_H unused)
-    public static double P8_X = 10.3638, P8_Y = 113.62, P8_H = 3.5626;           // park
+    public static double P8_X = 10.3638, P8_Y = 123.62, P8_H = 3.5626;           // park
 
     private double normalFlywheelBias, normalTurretBias;   // the shooter's own biases; trims are added to these
     public static double SHIMMY_LEG_S = 0.3;   // time spent on the shimmied-over side before coming back
