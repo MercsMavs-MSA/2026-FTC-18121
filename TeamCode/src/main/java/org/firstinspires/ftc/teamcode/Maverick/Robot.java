@@ -244,7 +244,7 @@ public class Robot extends OpMode {
     // While RT (rev up) is held, once the flywheel is within READY_RUMBLE_RPM of its target the controller
     // holding RT vibrates until the feed button (A / Cross) is pressed. It won't buzz again until RT is
     // released and pressed again, so it doesn't go off between shots.
-    public static double READY_RUMBLE_RPM = 200.0;
+    public static double READY_RUMBLE_RPM = 40.0;
     private boolean rumbleDone = false;   // fed (or rumbled and fed) during this RT hold
     private boolean rumbling1 = false, rumbling2 = false;
 
