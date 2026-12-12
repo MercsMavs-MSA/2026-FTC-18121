@@ -86,13 +86,13 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top-flower volley only (it was shooting high and left):
     public static double MID_VOLLEY_LEFT_IN = -3;   // top-flower volley: halfway through, move this far LEFT
     public static double MID_VOLLEY_MOVE_S = 0.23;    // time allowed for that move; feeding resumes after it
-    public static double TOP_FLOWER_RPM_TRIM = -26.67;        // rpm added to the shot speed (negative = lower)
+    public static double TOP_FLOWER_RPM_TRIM = -6.67;        // rpm added to the shot speed (negative = lower)
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -1 ;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
-    public static double POINT5_RPM_TRIM = -32.6769;           // rpm added to the shot speed (negative = lower)
+    public static double POINT5_RPM_TRIM = -17.6769;           // rpm added to the shot speed (negative = lower)
     // Preload volley trims (0 = none):
-    public static double PRELOAD_RPM_TRIM = 15.0;             // rpm added to the shot speed (negative = lower)
+    public static double PRELOAD_RPM_TRIM = 30.0;             // rpm added to the shot speed (negative = lower)
     public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
 
     // ===== Transfer feed power for each shooting period (1.0 = max; 0.6 = Transfer.FEED_POWER) =====
@@ -122,8 +122,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double P4_X = 29.4968, P4_Y = 118.8584, P4_H = 89.293;
     public static double P5_X = 46.8295, P5_Y = 125.3387, P5_H = 90;             // point 5: shoot here
     public static double P6_X = 46.6527, P6_Y = 130.8124, P6_H = 90;             // top flower
-    public static double P7_X = 17.6517, P7_Y = 101.3463, P7_H = 90;             // park, step 1
-    public static double P8_X = 10.3638, P8_Y = 100.8925, P8_H = 3.5626;         // park
+    // Park: the corner end of the parking zone (zone is about x 1.3-12.9, y 95.9-118.6). Was y 101.3 / 100.9,
+    // the inner end; 113.62 is the same distance in from the far edge. Turns to P8_H while driving to point 7.
+    public static double P7_X = 17.6517, P7_Y = 113.62, P7_H = 90;               // park, step 1 (P7_H unused)
+    public static double P8_X = 10.3638, P8_Y = 113.62, P8_H = 3.5626;           // park
 
     private double normalFlywheelBias, normalTurretBias;   // the shooter's own biases; trims are added to these
     public static double SHIMMY_LEG_S = 0.3;   // time spent on the shimmied-over side before coming back
@@ -133,7 +135,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 28.5;
+    public static double PARK_AT_S = 28;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
@@ -744,11 +746,13 @@ public class Flower_2Tip_auto extends LinearOpMode {
         return RAM_SECOND_FLOWER ? p.with(Constants.foresightConfig.brakeAtEnd.at(false)) : p;
     }
 
+    /** Drives toward the park zone, turning from the top flower's heading to the park heading on the way. */
     public Path path7() {
-        return Paths.line(point6, point7).constant(point7);
+        return Paths.line(point6, point7).linear(point6, point8);
     }
 
+    /** Slides into the park spot already facing the park heading. */
     public Path path8() {
-        return Paths.line(point7, point8).reverseTangent();
+        return Paths.line(point7, point8).constant(point8);
     }
 }
