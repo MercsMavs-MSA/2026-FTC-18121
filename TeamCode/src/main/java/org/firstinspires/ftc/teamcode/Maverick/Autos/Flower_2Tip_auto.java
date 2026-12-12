@@ -25,6 +25,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Maverick.FieldConstants;
+import org.firstinspires.ftc.teamcode.Maverick.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Intake.Intake;
@@ -372,6 +373,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         follower.update();
         drive.setPose(new Pose2D(DistanceUnit.INCH, start.x(), start.y(), AngleUnit.RADIANS, start.heading()));
         syncPose();
+        PoseHandoff.saveNow(start.x(), start.y(), start.heading(), 0.0, ALLIANCE);   // a fresh handoff from START on
 
         shooter.farShot = USE_FAR_RPM;
         shooter.getTurret().zeroAt(0.0);
@@ -409,6 +411,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
             follower.update();
             syncPose();
+            saveHandoff();   // every loop: TeleOp gets the latest pose even if this auto is cut off
             updateAim();
 
             Scheduler.execute();
@@ -446,8 +449,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
             telemetry.update();
         }
 
-        drive.saveForTeleop();
-        shooter.getTurret().saveForTeleop();
+        PoseHandoff.saveNow(follower.pose().x(), follower.pose().y(), follower.pose().heading(),
+                shooter.getTurret().getAngleRad(), ALLIANCE);   // final save, written to the file now
         shooter.stop();
         intake.stop();
         transfer.stop();
@@ -660,6 +663,12 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     private void syncPose() {
         drive.setCachedPose(follower.pose().x(), follower.pose().y(), follower.pose().heading());
+    }
+
+    /** The auto -> TeleOp handoff (PoseHandoff): pose, turret angle and alliance, saved every loop. */
+    private void saveHandoff() {
+        PoseHandoff.save(follower.pose().x(), follower.pose().y(), follower.pose().heading(),
+                shooter.getTurret().getAngleRad(), ALLIANCE);
     }
 
     private FieldConstants.HiveState lastAimCell = null;

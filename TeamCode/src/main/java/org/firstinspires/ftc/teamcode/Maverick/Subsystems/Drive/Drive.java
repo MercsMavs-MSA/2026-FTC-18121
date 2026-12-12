@@ -5,6 +5,8 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.Maverick.PoseHandoff;
+import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
@@ -15,10 +17,6 @@ public class Drive {
     public static double SLOW_DRIVE_POWER = 0.3;
     public static double TURN_SCALE = 0.9;
     public static double STICK_EXPONENT = 1;    // 1 = linear, 2 = squared, 3 = cubic
-
-    // Pose saved at the end of auto, used to start teleop where auto left off
-    public static Pose2D handoffPose = new Pose2D(DistanceUnit.INCH, 0, 0, AngleUnit.DEGREES, 0);
-    public static boolean handoffValid = false;   // true once an auto saved a pose; TeleOp uses it once
 
     private final DcMotor frontLeftDrive;
     private final DcMotor frontRightDrive;
@@ -85,9 +83,18 @@ public class Drive {
         pinpoint.setHeading(driverForwardRad, AngleUnit.RADIANS);
     }
 
+    /** Old autos only (TestCode): the current autos call PoseHandoff.save every loop instead. */
     public void saveForTeleop() {
-        handoffPose = pose;
-        handoffValid = true;
+        PoseHandoff.saveNow(getX(), getY(), getHeadingRad(), 0.0, Robot.ALLIANCE);
+    }
+
+    /** The Pinpoint has finished calibrating and is tracking (only then does setPose stick). */
+    public boolean isOdometryReady() {
+        return pinpoint.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.READY;
+    }
+
+    public String odometryStatus() {
+        return String.valueOf(pinpoint.getDeviceStatus());
     }
 
     public Pose2D getPose() { return pose; }
