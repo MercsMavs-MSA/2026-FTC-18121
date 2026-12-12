@@ -27,6 +27,8 @@ import java.util.List;
 /**
  * Controls: TWO_DRIVER picks the scheme.
  * Both schemes: Circle (B) on either gamepad toggles the flower up / down.
+ * Both schemes: D-pad left on either gamepad toggles the low-battery boost (+200 rpm on every shot while the
+ *               battery is under 8 V; Shooter.LOW_BATTERY_*). On at start. 2 rumbles = ON, 1 = OFF.
  * Both schemes: holding RT, the controller vibrates once the flywheel is within 200 rpm of target,
  *               until the feed button (A / Cross) is pressed.
  * Both schemes: while the feed button (A / Cross) is held, Pedro holds the robot in place (no driving).
@@ -167,6 +169,14 @@ public class Robot extends OpMode {
             }
             if (vision != null) vision.reset();   // the old correction was for the old pose
             gamepad1.rumbleBlips(1);
+        }
+        // D-pad left on either gamepad: low-battery boost on / off (+Shooter.LOW_BATTERY_BOOST_RPM to every shot
+        // while the battery is under Shooter.LOW_BATTERY_VOLTS). On at start. 2 rumbles = ON, 1 = OFF.
+        if (gamepad1.dpadLeftWasPressed() || gamepad2.dpadLeftWasPressed()) {
+            shooter.lowBatteryBoostEnabled = !shooter.lowBatteryBoostEnabled;
+            int blips = shooter.lowBatteryBoostEnabled ? 2 : 1;
+            gamepad1.rumbleBlips(blips);
+            gamepad2.rumbleBlips(blips);
         }
         // Circle (B) on either gamepad toggles the flower
         if (gamepad1.bWasPressed() || gamepad2.bWasPressed()) intake.toggleFlower();

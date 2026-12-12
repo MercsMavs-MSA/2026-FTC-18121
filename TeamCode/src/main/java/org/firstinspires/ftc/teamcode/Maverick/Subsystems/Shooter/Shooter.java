@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter;
 import com.acmerobotics.dashboard.config.Config;
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
@@ -48,6 +49,14 @@ public class Shooter {
     // IDLE ROLL: when not shooting, keep the flywheel turning slowly so spin-up starts from here, not 0.
     public static double IDLE_RPM = 1500.0;      // true wh eel rpm; 0 = coast to a stop when idle
 
+    // ===== LOW BATTERY BOOST (autos and TeleOp) =====
+    // While the battery reads below LOW_BATTERY_VOLTS, every shot speed gets LOW_BATTERY_BOOST_RPM added.
+    // It turns back off once the battery is above LOW_BATTERY_VOLTS + LOW_BATTERY_HYSTERESIS_V (so it doesn't
+    // flicker on and off right at the threshold). TeleOp: D-pad left turns the boost on / off (on at start).
+    public static double LOW_BATTERY_VOLTS = 8.0;
+    public static double LOW_BATTERY_BOOST_RPM = 200.0;
+    public static double LOW_BATTERY_HYSTERESIS_V = 0.5;
+
     // ===== SHOOTING WHILE MOVING (all editable live in Panels / Dashboard) =====
     // A ball leaves the robot carrying the robot's own velocity, so a moving robot that aims straight at the
     // goal misses in the direction it's moving. To cancel that, the turret aims at a "virtual" goal shifted
@@ -67,6 +76,11 @@ public class Shooter {
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
     public boolean fixedShot = false;   // true = FIXED_SHOT_DISTANCE_IN's shot map speed (TeleOp sets it while RB is held)
     private double fixedTurretRad = Double.NaN;   // turret angle grabbed when fixedShot turned on (NaN = not holding)
+    public boolean lowBatteryBoostEnabled = true;   // TeleOp D-pad left toggles this; on at the start of every OpMode
+    private boolean lowBattery = false;              // battery under LOW_BATTERY_VOLTS (with hysteresis)
+    private VoltageSensor battery = null;
+    private double batteryVolts = Double.NaN;
+    private final ElapsedTime voltTimer = new ElapsedTime();
 
     public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
@@ -95,9 +109,13 @@ public class Shooter {
         flywheel = new Flywheel(hardwareMap);
         turret = new Turret(hardwareMap);
         this.drive = drive;
+        for (VoltageSensor v : hardwareMap.voltageSensor) {
+            if (v.getVoltage() > 0) { battery = v; break; }
+        }
     }
 
     public void update() {
+        updateBattery();
         if (isShooting()) sinceShooting.reset();
         boolean goHome = sinceShooting.seconds() >= HOME_DELAY_S;
 
@@ -198,8 +216,29 @@ public class Shooter {
         lastX = x; lastY = y; lastHeading = h; lastT = t;
     }
 
-    /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
+    /** Reads the battery 4x a second (reading it is slow) and turns the low-battery flag on / off. */
+    private void updateBattery() {
+        if (battery == null || (!Double.isNaN(batteryVolts) && voltTimer.milliseconds() < 250)) return;
+        voltTimer.reset();
+        double v = battery.getVoltage();
+        if (v <= 0) return;   // bad reading: keep the last one
+        batteryVolts = v;
+        if (v < LOW_BATTERY_VOLTS) lowBattery = true;
+        else if (v > LOW_BATTERY_VOLTS + LOW_BATTERY_HYSTERESIS_V) lowBattery = false;
+    }
+
+    /** rpm added to every shot right now: LOW_BATTERY_BOOST_RPM while the battery is low and the boost is on. */
+    public double lowBatteryBoostRpm() {
+        return (lowBatteryBoostEnabled && lowBattery) ? LOW_BATTERY_BOOST_RPM : 0.0;
+    }
+
+    /** The shot speed, including the low-battery boost. Everything that aims for a shot speed uses this. */
     public double shotRpm() {
+        return baseShotRpm() + lowBatteryBoostRpm();
+    }
+
+    /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM (no battery boost). */
+    private double baseShotRpm() {
         if (!Double.isNaN(lockedRpm)) return lockedRpm;
         if (fixedShot) return fixedShotRpm();
         if (USE_SHOT_MAP && rpmShot != null) return rpmShot.rpm + topCloseTrimRpm;
@@ -217,7 +256,7 @@ public class Shooter {
     /** Freeze the shot speed at what it is now, so moving the robot doesn't change it. */
     public void lockShotRpm() {
         lockedRpm = Double.NaN;   // read the live value, not an old lock
-        lockedRpm = shotRpm();
+        lockedRpm = baseShotRpm();   // the battery boost stays live on top of the lock
     }
 
     /** Back to the shot map / CLOSE / FAR speed. */
@@ -288,6 +327,11 @@ public class Shooter {
             telemetry.addData("Shot", "not calculated yet");
             return;
         }
+        telemetry.addData("Low battery boost", "%s | battery %s | %s",
+                lowBatteryBoostEnabled ? "ON (D-pad left)" : "OFF (D-pad left)",
+                Double.isNaN(batteryVolts) ? "?" : String.format("%.2f V", batteryVolts),
+                lowBatteryBoostRpm() > 0 ? String.format("+%.0f rpm", lowBatteryBoostRpm())
+                        : String.format("not adding (under %.1f V adds %.0f)", LOW_BATTERY_VOLTS, LOW_BATTERY_BOOST_RPM));
         if (fixedShot) {
             telemetry.addData("Shot speed", "FIXED (RB)  %.0f rpm = shot map at %.0f in", shotRpm(), FIXED_SHOT_DISTANCE_IN);
             telemetry.addData("Turret (FIXED)", Double.isNaN(fixedTurretRad) ? "tracking the goal"
