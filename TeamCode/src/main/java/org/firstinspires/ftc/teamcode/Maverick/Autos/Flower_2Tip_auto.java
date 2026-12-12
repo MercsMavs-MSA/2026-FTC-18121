@@ -126,14 +126,14 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double P8_X = 10.3638, P8_Y = 100.8925, P8_H = 3.5626;         // park
 
     private double normalFlywheelBias, normalTurretBias;   // the shooter's own biases; trims are added to these
-    public static double SHIMMY_LEG_S = 0.4;   // time spent on the shimmied-over side before coming back
+    public static double SHIMMY_LEG_S = 0.3;   // time spent on the shimmied-over side before coming back
     public static double FIRST_SHIMMY_IN = 2.0;     // slide this far to the robot's RIGHT and back (negative = left)
-    public static double FIRST_SHIMMY_LEG_S = 0.3;  // time spent on the shimmied-over side before coming back
+    public static double FIRST_SHIMMY_LEG_S = 0.225;  // time spent on the shimmied-over side before coming back
 
     // ===== Park safety =====
     // At this many seconds after START, whatever is still running is dropped and the robot drives
     // straight from where it is to the park spot (point 10). Auto is 30 s; leave time for the drive.
-    public static double PARK_AT_S = 29.3;
+    public static double PARK_AT_S = 28.5;
 
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
