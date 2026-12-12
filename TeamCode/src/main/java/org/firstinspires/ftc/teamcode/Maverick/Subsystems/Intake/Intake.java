@@ -22,6 +22,9 @@ public class Intake {
 
     public static double FLOWER_OPEN_POSITION = 0.348;
     public static double FLOWER_CLOSED_POSITION = 0.65;
+    // BLOCKER: the arm a little down from OPEN (up), to block other robots' shots. 0.415 = about 20 deg
+    // toward CLOSED on a 300 deg servo (0.067 of its travel). Tune live from FTC Dashboard.
+    public static double FLOWER_BLOCKER_POSITION = 0.415;
 
     private final DcMotor intake;
     private final Servo flowerServo;
@@ -29,7 +32,8 @@ public class Intake {
     private State state = State.OFF;
     private double lastPower = Double.NaN;
 
-    private boolean flowerOpen = true;
+    private boolean flowerOpen = true;       // OPEN / CLOSED: the position it goes back to when BLOCKER ends
+    private boolean flowerBlocker = false;   // true = BLOCKER position (overrides OPEN / CLOSED)
     private boolean flowerEnabled = false;   // false until start(): nothing moves in INIT
     private double lastFlowerPosition = Double.NaN;
 
@@ -45,6 +49,7 @@ public class Intake {
     public void start() {
         flowerEnabled = true;
         flowerOpen = true;
+        flowerBlocker = false;
     }
 
     public void setState(State newState) {
@@ -55,16 +60,35 @@ public class Intake {
         return state;
     }
 
+    /** OPEN or CLOSED (also ends BLOCKER). */
     public void setFlowerOpen(boolean open) {
         flowerOpen = open;
+        flowerBlocker = false;
     }
 
+    /** OPEN <-> CLOSED. From BLOCKER: ends it and flips the position it came from. */
     public void toggleFlower() {
         flowerOpen = !flowerOpen;
+        flowerBlocker = false;
     }
 
+    /** Into BLOCKER, or back out of it to the OPEN / CLOSED position it came from. */
+    public void toggleFlowerBlocker() {
+        flowerBlocker = !flowerBlocker;
+    }
+
+    /** OPEN / CLOSED, ignoring BLOCKER (BLOCKER sits near OPEN). */
     public boolean isFlowerOpen() {
         return flowerOpen;
+    }
+
+    public boolean isFlowerBlocking() {
+        return flowerBlocker;
+    }
+
+    private double flowerTargetPosition() {
+        if (flowerBlocker) return FLOWER_BLOCKER_POSITION;
+        return flowerOpen ? FLOWER_OPEN_POSITION : FLOWER_CLOSED_POSITION;
     }
 
     private double intakeScale = 1.0;   // fraction of INTAKE_MAX_POWER used while INTAKING
@@ -98,7 +122,7 @@ public class Intake {
         }
 
         if (flowerEnabled) {
-            double position = flowerOpen ? FLOWER_OPEN_POSITION : FLOWER_CLOSED_POSITION;
+            double position = flowerTargetPosition();
             if (position != lastFlowerPosition) {
                 flowerServo.setPosition(position);
                 lastFlowerPosition = position;
@@ -113,7 +137,7 @@ public class Intake {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Intake", state);
-        telemetry.addData("Flower", "%s (servo %.2f)", flowerOpen ? "OPEN" : "CLOSED",
-                flowerOpen ? FLOWER_OPEN_POSITION : FLOWER_CLOSED_POSITION);
+        telemetry.addData("Flower", "%s (servo %.3f)",
+                flowerBlocker ? "BLOCKER" : flowerOpen ? "OPEN" : "CLOSED", flowerTargetPosition());
     }
 }

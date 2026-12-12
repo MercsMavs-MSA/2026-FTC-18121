@@ -160,6 +160,26 @@ public class Vision {
     /** True if a frame was used in the last second. */
     public boolean hasRecentFix() { return clock.seconds() - lastUsedS < 1.0; }
 
+    /**
+     * How many of a CELL's 4 tags the latest Limelight frame shows: 0 if there's no frame or it's older
+     * than maxAgeMs. Ignores turret / robot motion (it only spots the CELL, it doesn't aim), and doesn't
+     * need update() to run. Used by Flower_3Tip_sync_auto to see when the far CELL has tipped up.
+     */
+    public int cellTagsInView(int cellFirstTagId, double maxAgeMs) {
+        LLResult result = limelight.getLatestResult();
+        if (result == null) return 0;
+        double ageMs = Math.max(0, result.getStaleness()) + result.getCaptureLatency() + result.getTargetingLatency();
+        if (ageMs > maxAgeMs) return 0;
+        List<LLResultTypes.FiducialResult> all = result.getFiducialResults();
+        if (all == null) return 0;
+        int n = 0;
+        for (LLResultTypes.FiducialResult f : all) {
+            int id = f.getFiducialId();
+            if (id >= cellFirstTagId && id < cellFirstTagId + TAGS_PER_CELL) n++;
+        }
+        return n;
+    }
+
     /** Forget the correction: call after the pose or heading is reset, or the target CELL changes. */
     public void reset() {
         correctionRad = 0.0;

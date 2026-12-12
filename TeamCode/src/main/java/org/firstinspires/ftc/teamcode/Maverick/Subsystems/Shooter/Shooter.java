@@ -76,6 +76,9 @@ public class Shooter {
     private double angleBiasRad = 0.0;   // the bias used this loop, for telemetry
     // TeleOp sets this every loop: true while aiming at the top CELL (cell B). Turns on the top-close rpm trim.
     public boolean teleopTopCell = false;
+    // Auto only: in IDLE the turret keeps aiming at the target (like TRACK_WHEN_IDLE) while the flywheel
+    // only rolls. Flower_3Tip_sync_auto uses it so the Limelight can watch the CELL before revving.
+    public boolean aimWhileIdle = false;
     private double topCloseTrimRpm = 0.0;   // the trim used this loop (rpm), for telemetry
     private double aimCorrectionRad = 0.0;   // from Vision (set every loop by setAimCorrection; 0 = no correction)
 
@@ -148,7 +151,7 @@ public class Shooter {
                 flywheelVel = shotRpm() + flywheelBias;
                 break;
             case IDLE:
-                if (TRACK_WHEN_IDLE) {
+                if (TRACK_WHEN_IDLE || aimWhileIdle) {
                     azimuthAngle = calculatedShot.turretAngleRad + turnLeadRad;
                 } else if (goHome) {
                     azimuthAngle = Math.toRadians(HOME_DEG);   // hold where it is for HOME_DELAY_S, then park

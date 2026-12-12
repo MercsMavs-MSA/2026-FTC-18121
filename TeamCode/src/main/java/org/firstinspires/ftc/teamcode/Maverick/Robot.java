@@ -28,6 +28,9 @@ import java.util.List;
 /**
  * Controls: TWO_DRIVER picks the scheme.
  * Both schemes: Circle (B) on either gamepad toggles the flower up / down.
+ * Both schemes: D-pad right on either gamepad puts the flower arm in BLOCKER (Intake.FLOWER_BLOCKER_POSITION,
+ *               a little below up, to block other robots' shots); press again to go back to up / down.
+ *               B while in BLOCKER leaves it and flips up / down as usual.
  * Both schemes: holding RT, the controller vibrates once the flywheel is within 200 rpm of target,
  *               until the feed button (A / Cross) is pressed.
  * Both schemes: while the feed button (A / Cross) is held, Pedro holds the robot in place (no driving).
@@ -232,6 +235,9 @@ public class Robot extends OpMode {
         }
         // Circle (B) on either gamepad toggles the flower
         if (gamepad1.bWasPressed() || gamepad2.bWasPressed()) intake.toggleFlower();
+        // D-pad right on either gamepad: flower arm into BLOCKER (a little below up, blocks other robots'
+        // shots), or back to where it was
+        if (gamepad1.dpadRightWasPressed() || gamepad2.dpadRightWasPressed()) intake.toggleFlowerBlocker();
         if (gamepad1.rightStickButtonWasPressed() && !AUTO_CELL) {
             setCell(hiveState == FieldConstants.HiveState.A ? FieldConstants.HiveState.B : FieldConstants.HiveState.A);
         }
