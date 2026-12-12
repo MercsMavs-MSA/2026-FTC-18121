@@ -49,7 +49,7 @@ public class Vision {
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame
     public static double GAIN = 0.3;                   // fraction of each new reading applied (was 0.15: faster now)
     public static double OUTLIER_DEG = 25.0;           // ignore readings this far from the current correction (was 12)
-    public static double MAX_CORRECTION_DEG = 20.0;    // largest correction allowed (was 10)
+    public static double MAX_CORRECTION_DEG = 12.0;    // largest correction allowed (was 10)
     // The first few readings after a reset skip the outlier check. Without this, an aim error bigger than
     // OUTLIER_DEG (e.g. on the far / top CELL) was rejected forever, since the correction starts at 0.
     public static int ACCEPT_FIRST_READINGS = 3;

@@ -46,7 +46,7 @@ public class Shooter {
     // goal misses in the direction it's moving. To cancel that, the turret aims at a "virtual" goal shifted
     // AGAINST the robot's motion: goal - velocity x flight time. Turning the robot is countered too: the
     // turret is turned the opposite way ahead of time, so it doesn't lag behind while the robot spins.
-    public static boolean MOVING_SHOT_COMP = true;     // false = aim straight at the goal (old behaviour)
+    public static boolean MOVING_SHOT_COMP = false;     // false = aim straight at the goal (old behaviour)
     public static double LEAD_GAIN = 1.0;               // 1 = full lead; lower if it over-corrects, 0 = off
     public static double BALL_SPEED_IN_PER_S = 150.0;   // ball's average speed toward the goal: flight time = distance / this.
                                                         // Shots land BEHIND the motion -> lower it; AHEAD -> raise it.
