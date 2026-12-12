@@ -27,9 +27,9 @@ public class ShooterCalculator {
 
     // ===== SHOT MAP MODIFIERS: rpm taken off each band of the shot map. Editable live in Panels
     //       (Configurables) and FTC Dashboard; a change takes effect on the next loop. =====
-    public static double MinusCloseShotMap = 225;     // rows 24-48 in
+    public static double MinusCloseShotMap = 250;     // rows 24-48 in
     public static double MinusMedShotMap = 160;    // rows 60-96 in
-    public static double MinusFarShotMap = 80;    // rows 108-132 in
+    public static double MinusFarShotMap = 70;    // rows 108-132 in
 
     // ===== TURRET ANGLE BIASES, TELEOP ONLY (degrees, + = aim more LEFT / CCW, - = more RIGHT) =====
     // One per band, same bands as the rpm modifiers above. Blended smoothly between rows, so there's no
@@ -43,7 +43,7 @@ public class ShooterCalculator {
     // TeleOp was overshooting from close range on the TOP only (the bottom is right). This rpm is added to the
     // close rows (24-48 in) when TeleOp is aiming at the top CELL (cell B: the top for red, mirrored for blue),
     // fading to 0 by the 60 in row. Negative = less rpm. Editable live in Panels / Dashboard.
-    public static double TopCloseRpmTrim = 0;
+    public static double TopCloseRpmTrim = 20;
 
     /** TeleOp top-close rpm trim for this distance (rpm), blended between rows like the shot map. */
     public static double topCloseTrimRpm(double distanceIn) {
