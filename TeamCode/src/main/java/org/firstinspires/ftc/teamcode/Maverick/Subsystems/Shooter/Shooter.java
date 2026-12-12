@@ -38,6 +38,11 @@ public class Shooter {
     public static double HOME_DEG = 0.0;          // 0 = the zero position it starts in
     public static double HOME_DELAY_S = 0.5;      // wait this long after shooting ends, so a quick re-press doesn't swing it home and back
 
+    // ===== FIXED SHOT (TeleOp RB) =====
+    // While fixedShot is true, the flywheel runs at the shot map's speed for exactly FIXED_SHOT_DISTANCE_IN
+    // (with the current Minus*ShotMap modifiers), whatever odometry says the distance is. The turret still aims.
+    public static double FIXED_SHOT_DISTANCE_IN = 48.0;
+
     // IDLE ROLL: when not shooting, keep the flywheel turning slowly so spin-up starts from here, not 0.
     public static double IDLE_RPM = 1500.0;      // true wh eel rpm; 0 = coast to a stop when idle
 
@@ -49,15 +54,16 @@ public class Shooter {
     public static boolean MOVING_SHOT_COMP = false;     // false = aim straight at the goal (old behaviour)
     public static double LEAD_GAIN = 1.0;               // 1 = full lead; lower if it over-corrects, 0 = off
     public static double BALL_SPEED_IN_PER_S = 150.0;   // ball's average speed toward the goal: flight time = distance / this.
-                                                        // Shots land BEHIND the motion -> lower it; AHEAD -> raise it.
+    // Shots land BEHIND the motion -> lower it; AHEAD -> raise it.
     public static boolean LEAD_ADJUSTS_RPM = true;      // also take the speed from the virtual goal's distance
-                                                        // (driving toward the goal -> a bit less rpm)
+    // (driving toward the goal -> a bit less rpm)
     public static double TURN_LEAD_S = 0.08;            // turret turns against the robot's rotation this far ahead (s); 0 = off
     public static double VELOCITY_SMOOTHING = 0.3;      // 0-1: share of each new velocity reading used (1 = raw, noisier)
     public static double MAX_VALID_SPEED_IN_S = 150.0;  // faster than this = a pose reset (D-pad down), not motion: ignored
 
     public ShooterState shooterState = ShooterState.STOW;
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
+    public boolean fixedShot = false;   // true = FIXED_SHOT_DISTANCE_IN's shot map speed (TeleOp sets it while RB is held)
 
     public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
@@ -186,9 +192,15 @@ public class Shooter {
     /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
     public double shotRpm() {
         if (!Double.isNaN(lockedRpm)) return lockedRpm;
+        if (fixedShot) return fixedShotRpm();
         if (USE_SHOT_MAP && rpmShot != null) return rpmShot.rpm + topCloseTrimRpm;
         if (USE_SHOT_MAP && calculatedShot != null) return calculatedShot.rpm;
         return farShot ? FAR_RPM : CLOSE_RPM;
+    }
+
+    /** The shot map's speed at FIXED_SHOT_DISTANCE_IN: no odometry, no distance interpolation. */
+    public static double fixedShotRpm() {
+        return ShooterCalculator.rpmAt(ShooterCalculator.shotTable(), FIXED_SHOT_DISTANCE_IN);
     }
 
     private double lockedRpm = Double.NaN;
@@ -267,7 +279,9 @@ public class Shooter {
             telemetry.addData("Shot", "not calculated yet");
             return;
         }
-        if (USE_SHOT_MAP) {
+        if (fixedShot) {
+            telemetry.addData("Shot speed", "FIXED (RB)  %.0f rpm = shot map at %.0f in", shotRpm(), FIXED_SHOT_DISTANCE_IN);
+        } else if (USE_SHOT_MAP) {
             telemetry.addData("Shot speed", "MAP  %.0f rpm at %.0f in%s", shotRpm(), calculatedShot.distanceIn,
                     calculatedShot.inTableRange ? "" : "  (outside shot map: end row's speed)");
         } else {
@@ -279,7 +293,7 @@ public class Shooter {
                 ? String.format("%+.0f rpm", topCloseTrimRpm) : "off (bottom CELL)");
         telemetry.addData("Moving shot", MOVING_SHOT_COMP
                 ? String.format("speed %.0f in/s, aim shifted %.1f in | turning %.0f deg/s, turret lead %+.1f deg",
-                        Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
+                Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
                 : "OFF (MOVING_SHOT_COMP)");
         telemetry.addData("Turret", "%.1f / %.1f deg%s",
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(azimuthAngle + turretBias),

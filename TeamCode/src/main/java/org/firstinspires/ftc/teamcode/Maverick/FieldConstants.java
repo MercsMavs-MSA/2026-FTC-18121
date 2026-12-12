@@ -54,7 +54,7 @@ public final class FieldConstants {
     // Push the robot into the bottom corner of OUR alliance's GARDEN, square to the walls, facing this way,
     // then press D-pad down: x, y and heading are all set to this. Blue is the half-turn of this.
     // CHECK ON A FIELD: drive the robot into the corner and read x / y / heading on telemetry.
-    public static double RED_GARDEN_RESET_X = 8.3, RED_GARDEN_RESET_Y = 31.1, RED_GARDEN_RESET_DEG = 90.0;
+    public static double RED_GARDEN_RESET_X = 8.3, RED_GARDEN_RESET_Y = 133.3, RED_GARDEN_RESET_DEG = 270.0;
 
     // ---------------- Helpers ----------------
     public static double gardenResetX(Alliance a)   { return a == Alliance.RED ? RED_GARDEN_RESET_X : 2 * FIELD_CENTER - RED_GARDEN_RESET_X; }

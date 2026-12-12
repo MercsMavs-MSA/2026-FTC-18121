@@ -30,6 +30,8 @@ import java.util.List;
  * Both schemes: holding RT, the controller vibrates once the flywheel is within 200 rpm of target,
  *               until the feed button (A / Cross) is pressed.
  * Both schemes: while the feed button (A / Cross) is held, Pedro holds the robot in place (no driving).
+ * Both schemes: RB (hold) = FIXED SHOT: like RT, but the flywheel runs at the shot map's speed for
+ *               Shooter.FIXED_SHOT_DISTANCE_IN (48 in), whatever odometry says. Hold RB + A to feed at that speed.
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),
@@ -249,8 +251,8 @@ public class Robot extends OpMode {
     private boolean rumbling1 = false, rumbling2 = false;
 
     private void updateReadyRumble() {
-        boolean rt1 = gamepad1.right_trigger > 0.5;
-        boolean rt2 = TWO_DRIVER && gamepad2.right_trigger > 0.5;
+        boolean rt1 = gamepad1.right_trigger > 0.5 || gamepad1.right_bumper;           // RB = fixed-shot rev up
+        boolean rt2 = TWO_DRIVER && (gamepad2.right_trigger > 0.5 || gamepad2.right_bumper);
         boolean feed = gamepad1.a || (TWO_DRIVER && gamepad2.a);
 
         if (!rt1 && !rt2) rumbleDone = false;   // RT released: re-arm for the next rev up
@@ -284,7 +286,9 @@ public class Robot extends OpMode {
             gamepad2.rumbleBlips(shooter.farShot ? 2 : 1);
             gamepad1.rumbleBlips(shooter.farShot ? 2 : 1);      // 2 blips = FAR, 1 = CLOSE
         }
-        boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5;
+        boolean fixedShot = gamepad2.right_bumper || gamepad1.right_bumper;   // RB: fixed 48 in speed, no odometry
+        shooter.fixedShot = fixedShot;
+        boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5 || fixedShot;
         boolean feedHeld = gamepad2.a || gamepad1.a;
 
         // ===== DRIVER & OPERATOR INTAKE / OUTTAKE =====
@@ -309,7 +313,7 @@ public class Robot extends OpMode {
 
         controlStatus = String.format("driver %s | operator %s%s | gate %s",
                 outtakeHeld ? "OUTTAKING" : intakeHeld ? "INTAKING" : "-",
-                revUp ? "REV UP" : "idle", feedHeld ? " + FEEDING" : "",
+                revUp ? (fixedShot ? "REV UP (FIXED)" : "REV UP") : "idle", feedHeld ? " + FEEDING" : "",
                 transfer.isGateOpen() ? "OPEN" : "CLOSED");
         return revUp || feedHeld;
     }
@@ -323,12 +327,14 @@ public class Robot extends OpMode {
         }
 
         boolean intakeHeld = gamepad1.left_trigger > 0.5;
+        boolean fixedShot = gamepad1.right_bumper;   // RB: fixed 48 in speed, no odometry
+        shooter.fixedShot = fixedShot;
 
         if (gamepad1.left_bumper) {
             robotState = RobotState.OUTTAKING;
         } else if (gamepad1.a) {
             robotState = RobotState.FEEDING;
-        } else if (gamepad1.right_trigger > 0.5) {
+        } else if (gamepad1.right_trigger > 0.5 || fixedShot) {
             robotState = RobotState.SPIN_UP;
         } else if (intakeHeld) {
             robotState = RobotState.INTAKING;
@@ -364,7 +370,7 @@ public class Robot extends OpMode {
                 break;
         }
 
-        controlStatus = robotState.toString();
+        controlStatus = robotState + (fixedShot ? " (FIXED SHOT)" : "");
         return robotState == RobotState.SPIN_UP || robotState == RobotState.FEEDING;
     }
 
