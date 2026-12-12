@@ -40,7 +40,7 @@ import java.util.List;
 /**
  * The flower goes DOWN at START and stays down the whole auto. The shooter / turret is not updated at
  * all until the flower has had FLOWER_CLEAR_S to come down, so nothing can aim into it.
- * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev 1 s, shoot 4 preloads.
+ * Start:      flower moves, wait FLOWER_CLEAR_S (nothing runs), rev PRELOAD_REV_MIN_S-MAX_S, shoot 4 preloads.
  * Path 1, intake on, path 2, intake INTAKE_S (intake stays on).
  * Paths 3-5, flywheel charging during paths 4-5, hold + settle POINT5_SETTLE_S, shoot 4. Feeding stops but the
  * flywheel keeps revving. Path 6 rams into the top flower and intakes (NOT shooting), then the robot stops
@@ -54,6 +54,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Timings (seconds) =====
     public static double READY_RPM = 40.0;   // start feeding once the flywheel is within this of the shot rpm
     public static double REV_MAX_S = 1.05;    // safety: feed anyway after this long, so it can never hang
+    // Preloads only (the first shots): rev at least PRELOAD_REV_MIN_S before feeding, even if the flywheel is
+    // already within READY_RPM, and feed anyway at PRELOAD_REV_MAX_S. The other volleys use REV_MAX_S above.
+    public static double PRELOAD_REV_MIN_S = 1.78;
+    public static double PRELOAD_REV_MAX_S = 2.2;
     public static double UNJAM_S = 0;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     // ===== Shoot times: one per shooting period (gate open + transfer feeding), each tuned on its own =====
@@ -194,7 +198,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     transfer.setFeedPower(PRELOAD_FEED_POWER);
                     intake.setIntakeScale(PRELOAD_INTAKE_SCALE);
                 }),
-                revAndShoot(PRELOAD_SHOOT_S),
+                revAndShoot(PRELOAD_SHOOT_S, false, true),
                 instant(() -> {
                     clearTrims();
                     transfer.clearFeedPower();
@@ -563,6 +567,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     /** keepOn = true: after shootSeconds, leave the flywheel, gate, transfer and intake all running. */
     private Command revAndShoot(double shootSeconds, boolean keepOn) {
+        return revAndShoot(shootSeconds, keepOn, false);
+    }
+
+    /** preload = true: use PRELOAD_REV_MIN_S / PRELOAD_REV_MAX_S instead of REV_MAX_S. */
+    private Command revAndShoot(double shootSeconds, boolean keepOn, boolean preload) {
         return sequential(
                 instant(() -> {
                     shooter.startShooter();
@@ -576,7 +585,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     transfer.setState(Transfer.State.OFF);
                     volleyStep = "rev: waiting for flywheel";
                 }),
-                waitUntil(() -> flywheelReady() || revTimer.seconds() >= REV_MAX_S),
+                waitUntil(() -> preload
+                        ? (flywheelReady() && revTimer.seconds() >= PRELOAD_REV_MIN_S)
+                                || revTimer.seconds() >= PRELOAD_REV_MAX_S
+                        : flywheelReady() || revTimer.seconds() >= REV_MAX_S),
                 instant(() -> {
                     feed();
                     volleyStep = flywheelReady() ? "SHOOTING" : "SHOOTING (rev timed out)";
