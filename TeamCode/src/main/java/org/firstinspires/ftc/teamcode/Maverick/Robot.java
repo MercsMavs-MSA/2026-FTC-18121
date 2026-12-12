@@ -32,6 +32,8 @@ import java.util.List;
  * Both schemes: while the feed button (A / Cross) is held, Pedro holds the robot in place (no driving).
  * Both schemes: RB (hold) = FIXED SHOT: like RT, but the flywheel runs at the shot map's speed for
  *               Shooter.FIXED_SHOT_DISTANCE_IN (48 in), whatever odometry says. Hold RB + A to feed at that speed.
+ *               The turret stays where it was when RB was pressed (no tracking) until RB is released
+ *               (Shooter.FIXED_SHOT_HOLDS_TURRET).
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),

@@ -40,8 +40,10 @@ public class Shooter {
 
     // ===== FIXED SHOT (TeleOp RB) =====
     // While fixedShot is true, the flywheel runs at the shot map's speed for exactly FIXED_SHOT_DISTANCE_IN
-    // (with the current Minus*ShotMap modifiers), whatever odometry says the distance is. The turret still aims.
+    // (with the current Minus*ShotMap modifiers), whatever odometry says the distance is.
     public static double FIXED_SHOT_DISTANCE_IN = 48.0;
+    // true = the turret also stays where it was when RB was pressed (no goal tracking) until RB is released.
+    public static boolean FIXED_SHOT_HOLDS_TURRET = true;
 
     // IDLE ROLL: when not shooting, keep the flywheel turning slowly so spin-up starts from here, not 0.
     public static double IDLE_RPM = 1500.0;      // true wh eel rpm; 0 = coast to a stop when idle
@@ -64,6 +66,7 @@ public class Shooter {
     public ShooterState shooterState = ShooterState.STOW;
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
     public boolean fixedShot = false;   // true = FIXED_SHOT_DISTANCE_IN's shot map speed (TeleOp sets it while RB is held)
+    private double fixedTurretRad = Double.NaN;   // turret angle grabbed when fixedShot turned on (NaN = not holding)
 
     public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
@@ -133,9 +136,15 @@ public class Shooter {
         // turning: turn the turret the opposite way ahead of time so it keeps up
         turnLeadRad = MOVING_SHOT_COMP ? -velHeading * TURN_LEAD_S : 0.0;
 
+        // FIXED SHOT: grab the turret angle the moment RB goes down, hold it until RB is released
+        if (!fixedShot || !FIXED_SHOT_HOLDS_TURRET) fixedTurretRad = Double.NaN;
+        else if (Double.isNaN(fixedTurretRad)) fixedTurretRad = turret.getAngleRad();
+
         switch (shooterState) {
             case SHOOT:
-                azimuthAngle = calculatedShot.turretAngleRad + turnLeadRad;
+                azimuthAngle = Double.isNaN(fixedTurretRad)
+                        ? calculatedShot.turretAngleRad + turnLeadRad
+                        : fixedTurretRad - turretBias;   // turretBias is added below: the setpoint = the grabbed angle
                 flywheelVel = shotRpm() + flywheelBias;
                 break;
             case IDLE:
@@ -281,6 +290,8 @@ public class Shooter {
         }
         if (fixedShot) {
             telemetry.addData("Shot speed", "FIXED (RB)  %.0f rpm = shot map at %.0f in", shotRpm(), FIXED_SHOT_DISTANCE_IN);
+            telemetry.addData("Turret (FIXED)", Double.isNaN(fixedTurretRad) ? "tracking the goal"
+                    : String.format("held at %.1f deg", Math.toDegrees(fixedTurretRad)));
         } else if (USE_SHOT_MAP) {
             telemetry.addData("Shot speed", "MAP  %.0f rpm at %.0f in%s", shotRpm(), calculatedShot.distanceIn,
                     calculatedShot.inTableRange ? "" : "  (outside shot map: end row's speed)");
