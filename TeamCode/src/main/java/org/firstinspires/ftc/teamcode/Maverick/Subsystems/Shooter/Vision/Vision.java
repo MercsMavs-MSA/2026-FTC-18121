@@ -43,7 +43,7 @@ public class Vision {
     // The camera is mounted upside down, but the Limelight's own orientation setting is set to upside down,
     // so tx / ty already arrive the right way up. Keep this FALSE, or they get flipped twice.
     // Only set true if you put the Limelight's orientation setting back to normal.
-    public static boolean CAMERA_UPSIDE_DOWN = false;
+    public static boolean CAMERA_UPSIDE_DOWN = true;
 
     // ===== Correction behaviour =====
     public static int MIN_TAGS = 2;                    // tags of the up CELL needed to use a frame
