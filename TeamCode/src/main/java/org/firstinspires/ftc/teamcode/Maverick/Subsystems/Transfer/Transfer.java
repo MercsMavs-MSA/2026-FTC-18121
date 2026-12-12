@@ -47,7 +47,7 @@ public class Transfer {
 
     // When feeding stops, keep the gate open and the transfer pushing this long first, so a ball that is
     // halfway through goes into the flywheel instead of the gate closing on it and jamming. 0 = close at once.
-    public static double FEED_RELEASE_MS = 200.0;
+    public static double FEED_RELEASE_MS = 100.0;
 
     // Re-send the gate position this often, so a command that didn't take (gate closed onto a ball, got
     // knocked, servo glitched) is retried instead of waiting for the next state change.
