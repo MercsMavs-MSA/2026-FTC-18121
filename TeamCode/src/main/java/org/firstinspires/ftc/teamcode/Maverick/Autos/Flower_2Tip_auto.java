@@ -90,7 +90,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double TOP_FLOWER_TURRET_TRIM_DEG = -1 ;   // turret aim (negative = more RIGHT, + = left)
     // Point 5 volley only (it was aiming too far LEFT and missed the first 2 balls):
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
-    public static double POINT5_RPM_TRIM = -37.6769;           // rpm added to the shot speed (negative = lower)
+    public static double POINT5_RPM_TRIM = -52.6769;           // rpm added to the shot speed (negative = lower)
     // Preload volley trims (0 = none):
     public static double PRELOAD_RPM_TRIM = 0.0;             // rpm added to the shot speed (negative = lower)
     public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
@@ -138,7 +138,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // ===== Stuck-path timeout =====
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
-    public static double PATH_STUCK_S = 0.40;
+    public static double PATH_STUCK_S = 0.60;
     public static double STUCK_MOVE_IN = 0.6;
     public static double STUCK_TURN_DEG = 5.0;
 
