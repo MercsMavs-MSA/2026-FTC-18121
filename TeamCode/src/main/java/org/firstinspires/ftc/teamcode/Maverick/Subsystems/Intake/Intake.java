@@ -24,8 +24,7 @@ public class Intake {
     public static double FLOWER_CLOSED_POSITION = 0.65;
     // BLOCKER: the arm a little down from OPEN (up), to block other robots' shots. 0.415 = about 20 deg
     // toward CLOSED on a 300 deg servo (0.067 of its travel). Tune live from FTC Dashboard.
-    public static double FLOWER_BLOCKER_POSITION = 0.415;
-
+    public static double FLOWER_BLOCKER_POSITION = 0.4;
     private final DcMotor intake;
     private final Servo flowerServo;
 
