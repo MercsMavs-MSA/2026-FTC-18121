@@ -79,7 +79,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double TOP_SHOOT_S = 1.5;           // 3. at the top flower, stopped: feeding (was 6 s shooting
                                                       //    WHILE intaking; the 2.1 s of intaking is now separate)
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
-    public static double TOP_SECOND_HALF_S = 2;    // 5. half-and-half: after the move left
+    public static double TOP_SECOND_HALF_S = 0.5;    // 5. half-and-half: after the move left
     public static double TOP_SECOND_HALF_FEED_POWER = 1;   // transfer power for period 5 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
@@ -96,11 +96,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double POINT5_TURRET_TRIM_DEG = -5.3;   // turret aim (negative = more RIGHT, + = left)
     public static double POINT5_RPM_TRIM = -17.6769;           // rpm added to the shot speed (negative = lower)
     // Preload volley trims (0 = none):
-    public static double PRELOAD_RPM_TRIM = 30.0;             // rpm added to the shot speed (negative = lower)
+    public static double PRELOAD_RPM_TRIM = 15.0;             // rpm added to the shot speed (negative = lower)
     public static double PRELOAD_TURRET_TRIM_DEG = 0.0;      // turret aim (negative = more RIGHT, + = left)
 
     // ===== Transfer feed power for each shooting period (1.0 = max; 0.6 = Transfer.FEED_POWER) =====
-    public static double PRELOAD_FEED_POWER = 1;           // 1. preloads
+    public static double PRELOAD_FEED_POWER = 0.9;           // 1. preloads
     public static double POINT5_FEED_POWER = 1;            // 2. point 5 (and while driving into the top flower)
     public static double TOP_FEED_POWER = 1;               // 3. top flower, shooting while intaking
     public static double TOP_FIRST_HALF_FEED_POWER = 1;    // 4. half-and-half, before the move
