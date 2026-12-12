@@ -53,11 +53,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     // ===== Timings (seconds) =====
     public static double READY_RPM = 40.0;   // start feeding once the flywheel is within this of the shot rpm
-    public static double REV_MAX_S = 1.3;    // safety: feed anyway after this long, so it can never hang
+    public static double REV_MAX_S = 1.05;    // safety: feed anyway after this long, so it can never hang
     public static double UNJAM_S = 0;       // transfer runs backwards this long before feeding, to take the
                                               // balls' pressure off the gate so it can open
     // ===== Shoot times: one per shooting period (gate open + transfer feeding), each tuned on its own =====
-    public static double PRELOAD_SHOOT_S = 3.05;      // 1. start: the 4 preloads
+    public static double PRELOAD_SHOOT_S = 2.85;      // 1. start: the 4 preloads
     public static double POINT5_SETTLE_S = 0.3;      //    end of path 5: wait this long after stopping, then shoot
     public static double POINT5_SHOOT_S = 3.2;     // 2. end of path 5: the 4 first-flower balls > then it
                                                      //    stays on and keeps feeding into the flower
@@ -66,16 +66,16 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // Top flower back-out + re-ram (replaces the side shimmy there): after ramming in, back straight out
     // TOP_BACKOUT_IN, then ram straight back in. All inside TOP_INTAKE_S.
     public static boolean TOP_BACKOUT = true;          // false = just stay in the flower
-    public static double TOP_BACKOUT_IN = 4.0;         // how far to back out (inches)
+    public static double TOP_BACKOUT_IN = 3.4;         // how far to back out (inches)
     public static double TOP_BACKOUT_AFTER_S = 0.4;    // intake this long after the first ram before backing out
-    public static double TOP_BACKOUT_S = 0.35;         // time allowed to back out before ramming back in
+    public static double TOP_BACKOUT_S = 0.225;         // time allowed to back out before ramming back in
     public static double TOP_SETTLE_S = 0.3;          //    after intaking: hold still at least this long before shooting
     public static double TOP_STOPPED_SPEED_IN_S = 1.0;//    ...and until the robot is slower than this (in/s)
     public static double TOP_SETTLE_MAX_S = 1;      //    ...but never wait longer than this
     public static double TOP_SHOOT_S = 1.5;           // 3. at the top flower, stopped: feeding (was 6 s shooting
                                                       //    WHILE intaking; the 2.1 s of intaking is now separate)
     public static double TOP_FIRST_HALF_S = 0.5;     // 4. half-and-half: before the move left
-    public static double TOP_SECOND_HALF_S = 3.25;    // 5. half-and-half: after the move left
+    public static double TOP_SECOND_HALF_S = 2;    // 5. half-and-half: after the move left
     public static double TOP_SECOND_HALF_FEED_POWER = 1;   // transfer power for period 5 only (1.0 = max)
     public static double INTAKE_S = 2.10;  // intake time at the flower
     public static double FLOWER_CLEAR_S = 1.63;  // at START: move flower, wait this long before ANYTHING else runs
@@ -99,7 +99,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     public static double PRELOAD_FEED_POWER = 1;           // 1. preloads
     public static double POINT5_FEED_POWER = 1;            // 2. point 5 (and while driving into the top flower)
     public static double TOP_FEED_POWER = 1;               // 3. top flower, shooting while intaking
-    public static double TOP_FIRST_HALF_FEED_POWER = 0;    // 4. half-and-half, before the move
+    public static double TOP_FIRST_HALF_FEED_POWER = 1;    // 4. half-and-half, before the move
     // (5. half-and-half after the move: TOP_SECOND_HALF_FEED_POWER above)
 
     // ===== Intake roller power for each period (fraction of Intake.INTAKE_MAX_POWER: 1.0 = full) =====
@@ -139,7 +139,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     // If the robot doesn't move more than STUCK_MOVE_IN inches (or turn STUCK_TURN_DEG) for PATH_STUCK_S
     // seconds while following a path, that path is ended and the routine moves on to the next step.
     public static double PATH_STUCK_S = 0.60;
-    public static double STUCK_MOVE_IN = 0.6;
+    public static double STUCK_MOVE_IN = 0.5;
     public static double STUCK_TURN_DEG = 5.0;
 
     public static boolean USE_FAR_RPM = false;
