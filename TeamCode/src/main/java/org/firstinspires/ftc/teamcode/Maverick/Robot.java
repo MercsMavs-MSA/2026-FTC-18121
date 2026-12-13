@@ -220,11 +220,11 @@ public class Robot extends OpMode {
 
         // shared driver buttons (both schemes)
         // D-pad down: FULL odometry reset. The robot must be sitting in the bottom corner of our alliance's
-        // GARDEN (FieldConstants.RED_GARDEN_RESET_*); x, y and heading are all set to that pose.
+        // GARDEN (OdometryReset, editable in Panels); x, y and heading are all set to that pose.
         if (gamepad1.dpadDownWasPressed()) {
-            double x = FieldConstants.gardenResetX(ALLIANCE);
-            double y = FieldConstants.gardenResetY(ALLIANCE);
-            double deg = FieldConstants.gardenResetDeg(ALLIANCE);
+            double x = OdometryReset.x(ALLIANCE);
+            double y = OdometryReset.y(ALLIANCE);
+            double deg = OdometryReset.headingDeg(ALLIANCE);
             drive.setPose(new Pose2D(DistanceUnit.INCH, x, y, AngleUnit.DEGREES, deg));
             if (follower != null) follower.setPose(new Pose(x, y, Math.toRadians(deg)));
             if (holdingPosition) {   // don't let Hold drag the robot back to a pose from the old odometry
@@ -300,6 +300,9 @@ public class Robot extends OpMode {
         telemetry.addData("Flywheel ready", shooter.readyToFire()
                 ? (TWO_DRIVER ? "YES: open gate (Y), tap A to feed" : "YES: hold A to feed") : "no");
         drive.addTelemetry(telemetry);
+        // Corner reset setup: in the corner with good odometry, these are the numbers to type into OdometryReset
+        telemetry.addData("Corner reset: copy these", OdometryReset.copyLine(ALLIANCE,
+                drive.getX(), drive.getY(), drive.getHeadingRad()));
         shooter.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);
         transfer.addTelemetry(telemetry);
