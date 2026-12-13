@@ -5,9 +5,143 @@ This repository contains the code FTC Team 18121 for the BIOBUZZ (2026-2027) com
 ## Welcome!
 This GitHub repository contains the source code that is used by FTC team 18121 for their robot. To use this SDK, download/clone the entire project to your local computer.
 
+## Season Results
+
+| Date | Event | Result |
+|---|---|---|
+| December 12, 2026 | Competition | **3rd place** after qualification matches. **Finalist alliance** in the playoffs. **Advancing to Semi-Regionals.** |
+
 ## Recent Objects
 
 A full debrief of each meeting from the past two weeks, newest first: what was worked on, why, and who did it. Numbers in `code font` are the settings in the code, so they can be found and changed later.
+
+---
+
+### December 13, 2026: Odometry and vision fixes after the competition
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
+
+**Goal:** fix the problems seen at the competition. The biggest was that the turret didn't correct itself with the camera when the odometry got off.
+
+**Odometry**
+* **PedroPathing is now the localizer in TeleOp too** (`PedroLocalization.java`). It's switched on and off live in Panels with `PedroPathing_Localization` (default `true`). Both settings read the same Pinpoint, so switching mid-run doesn't make the pose jump.
+* **One set of odometry pod settings.** `Drive` used to set its own pod offsets, which didn't match Pedro's. TeleOp, the autonomous and Shot Calibration now all use the ones in `pedro/Constants.java`. Change them only there.
+* **The start pose is checked before the autonomous drives** (`StartPose.java`). The Pinpoint drops a pose written while it's still calibrating, so the autonomous now writes the start pose during INIT and keeps re-writing it until the Pinpoint reads it back. Telemetry shows **"Odometry: SET"** when it's in.
+* **The corner reset is now tunable** (`OdometryReset.java`). The D-pad down reset pose has separate Red and Blue values, editable in Panels. Our robot isn't standard-size, so the old pose was a little off. To set it:
+  1. Drive into the corner with good odometry.
+  2. Read the **"Corner reset: copy these"** telemetry line, which shows the exact pose to 2 decimals.
+  3. Type those numbers in.
+
+**Vision (`Vision.java`, rewritten)**
+* **Centers between the middle 2 tags first.** When the camera sees both middle tags of the up CELL, the turret centers exactly between them, whether or not it also sees the outer two. Only when a middle tag is missing does it fit a line through whatever tags it sees.
+* **It now recovers when the odometry jumps.** Before, after a bump, every new reading was more than `OUTLIER_DEG` (25°) away from the old correction, so it was thrown out forever. Now `RESEED_AFTER` (3) readings in a row that agree with each other make the correction jump straight to them. Telemetry shows "re-seeded".
+* **Corrects while moving.** Each picture is matched to where the robot and turret were when it was *taken*, not when it arrived. So the motion limits were raised: turret `MAX_TURRET_SPEED_DEG_S` 35 → 90°/s, robot turn `MAX_ROBOT_TURN_DEG_S` 35 → 60°/s. `MAX_CORRECTION_DEG` went 20 → 30°.
+* Every Vision setting is now editable in Panels and FTC Dashboard.
+
+**Turret**
+* **Always the shortest turn that stays inside the wire limits.** The trims, TeleOp angle bias and vision correction used to be added *after* the turret picked its angle, so near a limit they could get cut off. Now everything is included before the choice.
+* The limits (`TURRET_MIN_DEG` 0, `TURRET_MAX_DEG` 360 = 180° each way from straight forward) and the turret's position on the robot are editable in Panels.
+
+**Other**
+* **Park autonomous:** now works on both alliances (X = blue, B = red in INIT; Blue drives the mirrored path) and hands the picked alliance to TeleOp.
+* Moved the two 3-tip autonomous programs to `TestCode/` until they're tested.
+
+**Still to do:** test it all on the robot. Check that **"Vision tag tx"** is positive for a tag right of the camera's center, and calibrate the corner reset on both alliances.
+
+---
+
+### December 12, 2026: Competition day 🏆
+**Contributors:** Shaurya Modi (sn402323red), Nitin S.  **Branch:** `MAV-Working`
+
+**Result:** we finished qualification matches in **3rd place**, made it to the **finals as an alliance** in the playoffs, and **we advance to Semi-Regionals!**
+
+Changes made through the day:
+
+**TeleOp**
+* **Fixed shot (Nitin S.):** hold RB for a shot that doesn't trust odometry.
+  * The flywheel runs at the shot map's speed for `FIXED_SHOT_DISTANCE_IN` (48 in), whatever the odometry says.
+  * Hold RB + A to feed.
+  * The turret stays where it was when RB was pressed (`FIXED_SHOT_HOLDS_TURRET`).
+* **Flower BLOCKER:** D-pad right puts the flower arm a little below up (`FLOWER_BLOCKER_POSITION` = 0.5467), to block other robots' shots. Press again to go back.
+* **The corner reset moved to the top corner** (Nitin S.): red (8.3, 133.3) facing 270°.
+* **The start pose is set during INIT,** and telemetry shows "Odometry: SET" once the Pinpoint reads it back. Y in INIT switches between the autonomous's pose and the test start pose.
+
+**Auto → TeleOp handoff (`PoseHandoff.java`)**
+* The autonomous saves the pose, turret angle and alliance **every loop**, so TeleOp gets the latest pose even if the autonomous is stopped early.
+* It's also written to a file on the Control Hub, so it survives the app restarting.
+* TeleOp only uses it if it's recent and no TeleOp has used it yet.
+
+**Autonomous**
+* **`Flower_2Tip_auto`:**
+  * The preloads now rev for at least `PRELOAD_REV_MIN_S` (1.78 s) and at most `PRELOAD_REV_MAX_S` (2.2 s) before feeding.
+  * Retuned the trims: top flower −6.67 rpm, point 5 −17.68 rpm.
+  * Preload feed power is now 0.9.
+* **Park moved to the corner end of the parking zone** (point 8 at y = 123.6). The robot turns to the park heading on the way there. `PARK_AT_S` is now 28 s.
+* **New `Flower_3Tip_sync_auto`:** starts against the top wall and uses the Limelight to wait for the alliance partner to tip the far CELL up before shooting (`Vision.cellTagsInView`).
+* **New `Park` autonomous** (`Park_ENTROPY`): just drives into the parking zone.
+
+**Shot map:** the far adjustment changed from 80 to 110.
+
+---
+
+### December 11, 2026: Top-flower back-out and TeleOp aim biases
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
+
+**Goal:** get more balls out of the top flower, and fix TeleOp shots that were off at some distances.
+
+**Autonomous (`Flower_2Tip_auto`)**
+* **Back out and re-ram at the top flower,** instead of the side shimmy (`TOP_BACKOUT`):
+  1. Intake for `TOP_BACKOUT_AFTER_S` (0.4 s).
+  2. Back straight out `TOP_BACKOUT_IN` (3.4 in).
+  3. Ram straight back in.
+
+  All of this happens inside `TOP_INTAKE_S` (2 s).
+* **Retuned on the field:**
+  * Times: `TOP_SHOOT_S` 1.5 s, `PRELOAD_SHOOT_S` 2.85 s, `REV_MAX_S` 1.05 s, `PARK_AT_S` 28.5 s.
+  * Stuck timeout: 0.6 s and 0.5 in.
+  * The unjam is off (`UNJAM_S` = 0).
+  * Trims: top flower −26.67 rpm and −1°, point 5 −32.68 rpm, preloads +15 rpm.
+
+**TeleOp**
+* **Turret angle bias per range** (`AngleCloseShotMap` / `AngleMedShotMap` / `AngleFarShotMap` = 0 / 1 / 1°). It's blended smoothly between shot map rows and only used in TeleOp; the autonomous has its own trims.
+* **Top close rpm trim** (`TopCloseRpmTrim`, +20 rpm): only for close shots at the top CELL, which were off at close range.
+* Ready rumble tightened: `READY_RUMBLE_RPM` 200 → 40 rpm.
+
+**Shooter and transfer**
+* Shot map adjustments retuned to **265 / 160 / 80** rpm.
+* Shooting while moving (`MOVING_SHOT_COMP`) was turned **off** after testing.
+* `FEED_POWER` 0.95, `FEED_RELEASE_MS` 200 → 100 ms.
+
+---
+
+### December 10, 2026: Shooting while moving, Blue aiming fix and a faster top flower
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
+
+**Goal:** fix the autonomous aiming on Blue, speed up the top flower, and try shooting while driving.
+
+**Blue CELL aiming fix (autonomous)**
+* On Blue, the autonomous aimed at the wrong CELL. It now picks the CELL on the robot's half of the field the same way TeleOp does (`cellForHalf`), by looking up where CELL A and B are for *this* alliance.
+
+**Shooting while moving (`Shooter`, `MOVING_SHOT_COMP`)**
+* A ball leaves the robot carrying the robot's own speed, so the turret aims at a "virtual" goal shifted against the robot's motion.
+* The turret also turns ahead of the robot's rotation (`TURN_LEAD_S`).
+* Speed is measured from the pose every loop. (Turned off again on December 11.)
+
+**Autonomous (`Flower_2Tip_auto`)**
+* **The top flower now intakes first, stops, then shoots,** instead of shooting while still intaking:
+  1. Intakes for `TOP_INTAKE_S`.
+  2. Holds still until the robot is slower than 1 in/s, at most 1 s.
+  3. Shoots.
+
+  The flywheel revs the whole time.
+* **Every pose is editable in Panels** (`START_X`, `P1_X` … `P8_H`). Changes made in INIT show on the Panels field right away.
+* **Every period has its own feed power and intake power** (`PRELOAD_FEED_POWER`, `TOP_FEED_POWER`, `FIRST_FLOWER_INTAKE_SCALE`, …).
+
+**TeleOp**
+* **Position hold moved to the feed button.** While A is held, Pedro holds the robot in place, so it can't be pushed off its spot while shooting.
+
+**Other**
+* `FEED_POWER` 0.6 → 1.0. The transfer's intaking power is now its own setting (`INTAKING_POWER`, 0.75). `Transfer` is now editable in Panels and FTC Dashboard.
+* Shot map adjustments 220 / 140 / 110. Vision motion limits 35°/s.
 
 ---
 
@@ -419,6 +553,10 @@ TeamCode/src/main/java/
 │   ├── Maverick/                  Maverick's code (the current robot)
 │   │   ├── Robot.java             TeleOp
 │   │   ├── FieldConstants.java    Field positions
+│   │   ├── OdometryReset.java     Corner reset pose (Panels)
+│   │   ├── PoseHandoff.java       Auto -> TeleOp pose handoff
+│   │   ├── StartPose.java         Sets and checks the autonomous start pose
+│   │   ├── PanelsDrawing.java     Robot drawing on the Panels field
 │   │   ├── Autos/                 Autonomous OpModes
 │   │   ├── PedroPathing_Paths/    Pedro visualizer path files (.pp.json)
 │   │   ├── Subsystems/            One class per mechanism
@@ -428,24 +566,31 @@ TeamCode/src/main/java/
 │   │   │   └── Shooter/           (Flywheel, Turret, ShooterCalculator, Vision/)
 │   │   └── Tuning/                Tuning and calibration OpModes
 │   └── pedro/                     Pedro Pathing setup and tuners
-└── TestCode/                      Old robot code, old autos and test programs
+└── TestCode/                      Old robot code, untested autos and test programs
 ```
 
 ### Maverick/
 The code for the current robot.
 * **`Robot.java`**: the TeleOp, **"18121 Maverick TeleOp"**. It creates every subsystem and maps the gamepad controls to them. It has a one-driver mode and a driver + operator mode (`TWO_DRIVER`), and picks the alliance (X = blue, B = red) in INIT.
 * **`FieldConstants.java`**: field positions for BIOBUZZ (start poses, aim points, CELLs, AprilTag IDs) in Pedro Pathing coordinates, so poses carry straight from the autonomous into TeleOp. Blue positions are the red ones turned half a turn about the field center.
+* **`OdometryReset.java`**: the corner reset pose (D-pad down), with separate Red and Blue values, editable in Panels.
+* **`PoseHandoff.java`**: passes the autonomous's final pose, turret angle and alliance to TeleOp. It's saved every loop and to a file, so it survives the app restarting.
+* **`StartPose.java`**: used by the autonomous programs to write the start pose during INIT and check that the Pinpoint really took it.
+* **`PanelsDrawing.java`**: draws the robot, turret aim line, target and trail on the Panels Field widget.
 
 ### Maverick/Autos/
 The autonomous OpModes.
 * **`Flower_2Tip_auto.java`**: shoots the preloads, picks up at the flower twice and shoots each time, then parks. Built with Pedro Pathing and its command scheduler.
+* **`Park.java`** (`Park_ENTROPY`): only drives into the parking zone. Pick the alliance in INIT (X = blue, B = red).
+
+The 3-tip autonomous programs (`Flower_3Tip_alliance_auto`, `Flower_3Tip_sync_auto`) are in `TestCode/` until they're tested.
 
 ### Maverick/PedroPathing_Paths/
 Path files (`.pp.json`) for the [Pedro Pathing visualizer](https://visualizer.pedropathing.com), one per autonomous, so paths can be seen and edited on the field drawing. If a path is changed in the visualizer, copy the new points into the autonomous's Java file too.
 
 ### Maverick/Subsystems/
 Each mechanism has its own class with an `update()` method that is called once per loop, so OpModes only set states (for example `INTAKING`, `FEEDING`) and the subsystem handles the hardware.
-* **`Drive/`**: the mecanum drivetrain and the goBILDA Pinpoint odometry (robot position on the field).
+* **`Drive/`**: the mecanum drivetrain and the goBILDA Pinpoint odometry (robot position on the field). `PedroLocalization.java` lets TeleOp take its position from Pedro Pathing's localizer (`PedroPathing_Localization`, on by default).
 * **`Intake/`**: the intake motor and the flower servo.
 * **`Transfer/`**: the transfer motor and the gate servo that holds balls until the robot shoots.
 * **`Shooter/`**: everything for scoring.
@@ -453,7 +598,7 @@ Each mechanism has its own class with an `update()` method that is called once p
   * `Flywheel.java` is the flywheel speed control.
   * `Turret.java` and `TurretRTP.java` aim the turret.
   * `ShooterCalculator.java` works out the turret angle to the target from the robot's position, and the flywheel speed from the shot map (speed by distance).
-  * `Vision/Vision.java` uses the Limelight to correct the aim using the AprilTags.
+  * `Vision/Vision.java` uses the Limelight to correct the aim using the AprilTags, centering between the up CELL's middle 2 tags.
 
 ### Maverick/Tuning/
 OpModes for tuning the robot (they show in the "Tuning" group on the Driver Station).
@@ -467,7 +612,8 @@ The [Pedro Pathing](https://pedropathing.com) setup.
 * **`Tuning.java`** and **`procedures/`**: Pedro's tuning OpModes (localizer, velocity, PID tuners).
 
 ### TestCode/
-Code that is no longer used on the current robot, kept for reference.
+Code that is no longer used on the current robot, or isn't tested yet.
+* **`Flower_3Tip_alliance_auto.java`** and **`Flower_3Tip_sync_auto.java`**: the 3-tip autonomous programs (see the December 9 and 12 debriefs). Not tested yet.
 * **`Rooster_OLD/`**: the old robot's (Rooster) TeleOp and autonomous code.
 * **`OLD_Autos/`**: older Maverick autonomous OpModes.
 * Test programs and old path files.
@@ -490,13 +636,15 @@ This keeps the OpModes short and readable, and means TeleOp and every autonomous
 TeleOp runs this over and over, many times a second:
 
 1. **Read sensors once.** All hub data is read in one bulk read (`clearBulkCache`), which makes the loop much faster.
-2. **Update position.** `drive.updatePose()` reads the goBILDA Pinpoint odometry, so the robot knows where it is on the field.
+2. **Update position.** `drive.updatePose()` reads the goBILDA Pinpoint odometry through Pedro Pathing's localizer (or straight from the Pinpoint if `PedroPathing_Localization` is off), so the robot knows where it is on the field.
 3. **Read the controls** and set each subsystem's state (`oneDriverControls()` or `twoDriverControls()`).
-4. **Drive.** Field-centric mecanum drive from the sticks. While Square (X) is held, Pedro Pathing holds the robot in place instead.
+4. **Drive.** Field-centric mecanum drive from the sticks. While A (feed) is held, Pedro Pathing holds the robot in place instead.
 5. **Pick the target.** The robot aims at the CELL on its own half of the field (`AUTO_CELL`). The target position comes from `FieldConstants` for the chosen alliance.
 6. **Vision correction.** If `USE_VISION` is on, the Limelight nudges the aim (see *Aiming* below).
 7. **Update every subsystem:** `shooter.update()`, `intake.update()`, `transfer.update()`.
-8. **Telemetry** to the Driver Station and FTC Dashboard.
+8. **Telemetry** to the Driver Station, FTC Dashboard and Panels.
+
+**Before START (INIT),** TeleOp picks its start pose: the autonomous's saved pose if one is fresh (`PoseHandoff`), or the test start pose. It writes that pose into the Pinpoint and shows "Odometry: SET" once it reads back.
 
 ### TeleOp controls (one-driver mode, `TWO_DRIVER` = false)
 
@@ -506,13 +654,15 @@ TeleOp runs this over and over, many times a second:
 | LT (hold) | Intake: balls stack up against the closed gate |
 | LB (hold) | Outtake: everything runs backwards |
 | RT (hold) | Rev up: flywheel to shot speed and turret aims. The controller rumbles when it's at speed |
-| A (hold) | Feed: gate opens, then the transfer pushes balls into the flywheel |
-| Square (X) (hold) | Hold position with Pedro Pathing |
+| RB (hold) | Fixed shot: like RT, but the flywheel uses the shot map speed for 48 in whatever odometry says, and the turret stays still |
+| A (hold) | Feed: gate opens, then the transfer pushes balls into the flywheel. Pedro Pathing also holds the robot in place |
 | Circle (B) | Flower up / down |
+| D-pad right | Flower BLOCKER (a little below up, blocks other robots' shots) / back |
 | D-pad up | Manually toggle the gate |
-| D-pad down | Full odometry reset: push the robot into the bottom corner of your alliance's GARDEN first |
+| D-pad down | Full odometry reset: push the robot into your alliance's GARDEN corner first (pose in `OdometryReset`) |
 | Back | Switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR; only used when the shot map is off) |
 | INIT: X / B | Pick alliance: blue / red |
+| INIT: Y | Start from the autonomous's saved pose / the test start pose |
 
 Setting `TWO_DRIVER` = true splits these between a driver (gamepad 1) and an operator (gamepad 2). The full list is at the top of `Robot.java`.
 
@@ -533,18 +683,24 @@ The transfer also re-sends the gate position every 100 ms (`GATE_REFRESH_MS`), s
 
 The turret aims in two layers:
 
-1. **Odometry (always on).** `ShooterCalculator` takes the robot's position and heading from the Pinpoint, works out the angle from the turret to the goal, and subtracts the robot's heading. That's the angle the turret has to point. `Turret.java` drives the turret motor to that angle, and keeps it inside its allowed range so it can't wrap its wires.
-2. **Vision (optional, `USE_VISION`).** The Limelight 3A on the turret looks at the 4 AprilTags under the up CELL. It measures where the goal really is compared to where odometry thinks it is, and adds a small, slowly smoothed correction to the aim (at most `MAX_CORRECTION_DEG`, 10°).
-   * It only uses frames when the robot and turret are almost still, so camera lag can't cause a wrong correction.
-   * It needs at least 2 tags to use a frame, and ignores readings that are far off.
+1. **Odometry (always on).** `ShooterCalculator` takes the robot's position and heading, works out the angle from the turret to the goal, and subtracts the robot's heading. That's the angle the turret has to point.
+   * Every offset (vision correction, TeleOp angle bias, autonomous trims) is added in at this point.
+   * The turret then takes the **shortest turn that stays inside its wire limits** (`TURRET_MIN_DEG` / `TURRET_MAX_DEG`, 0–360 = 180° each way from straight forward).
+   * `Turret.java` drives the turret motor to that angle and never goes past a limit.
+2. **Vision (optional, `USE_VISION`).** The Limelight 3A on the turret looks at the 4 AprilTags under the up CELL. It measures where the goal really is compared to where odometry thinks it is, and adds a smoothed correction to the aim (at most `MAX_CORRECTION_DEG`, 30°).
+   * **Middle 2 tags first:** if both middle tags are seen, it centers exactly between them. If not, it fits a line through at least 2 of the tags it sees.
+   * Each frame is matched to where the robot and turret were when the picture was taken, so it keeps correcting while moving.
+   * A single reading far from the current correction is ignored, but 3 in a row that agree mean the odometry really moved, and the correction jumps to them.
    * If it's turned off at INIT, the camera isn't even opened, so the robot still runs if the Limelight is unplugged.
+   * **Check after changing the camera mount:** with a tag right of the camera's center, "Vision tag tx" must be positive. If it isn't, flip `CAMERA_UPSIDE_DOWN`.
 
 ## The shot map
 
-The farther the goal, the faster the flywheel has to spin. `ShooterCalculator.SHOT_TABLE` lists distance (inches) → flywheel speed (rpm), for example 24 in → about 3070 rpm and 132 in → about 3930 rpm.
+The farther the goal, the faster the flywheel has to spin. `ShooterCalculator.SHOT_TABLE` lists distance (inches) → flywheel speed (rpm), from 24 in → 3150 rpm to 132 in → 4065 rpm, before the adjustments below.
 
 * For distances between rows, the speed is interpolated (a straight line between the two nearest rows).
 * `MinusCloseShotMap`, `MinusMedShotMap` and `MinusFarShotMap` shift the close (24–48 in), medium (60–96 in) and far (108–132 in) rows down, so a whole range can be tuned with one number. Each row's third number says which band it's in. The adjustments are applied every loop, so they can be changed live in Panels or FTC Dashboard.
+* **TeleOp only:** `AngleCloseShotMap` / `AngleMedShotMap` / `AngleFarShotMap` add a turret angle bias per range, and `TopCloseRpmTrim` adds rpm to close shots at the top CELL. The autonomous uses its own trims instead.
 * To tune a row, use the **Shot Calibration** OpMode. Its telemetry shows the distance to use.
 * If `Shooter.USE_SHOT_MAP` is false, the flywheel uses the two fixed speeds `CLOSE_RPM` / `FAR_RPM` instead.
 
@@ -560,13 +716,15 @@ The farther the goal, the faster the flywheel has to spin. `ShooterCalculator.SH
 
 The autonomous uses **Pedro Pathing** to follow paths and its **command scheduler** to run steps in order.
 
-* **Paths:** the poses are listed once (`RED_POSES`), and each `pathN()` is a straight line between two poses. The heading is either kept constant or follows the direction of travel.
+* **Paths:** the red poses are settings (`START_X` … `P8_H`, editable in Panels), and each `pathN()` is a straight line between two poses. The heading is either kept constant, turns smoothly, or follows the direction of travel.
+* **Start pose:** written during INIT and re-written until the Pinpoint reads it back (`StartPose`, telemetry "Odometry: SET").
 * **The routine** (`autoRoutine()`) is one `sequential(...)` list of steps:
   * `followOrTimeout(path)` drives a path. It ends early if the robot gets stuck.
   * `instant(...)` changes a subsystem's state.
   * `waitMs(...)` waits a set time.
   * `revAndShoot()` does a whole volley.
-* **Each loop** updates Pedro (`follower.update()`), copies Pedro's position into `Drive` so the shooter aims from it, runs the scheduler, then updates the subsystems. These are the same `update()` methods TeleOp uses.
+* **Each loop** updates Pedro (`follower.update()`), copies Pedro's position into `Drive` so the shooter aims from it, saves the handoff for TeleOp, runs the scheduler, then updates the subsystems. These are the same `update()` methods TeleOp uses.
+* **Safety:** a stuck-path timeout (`PATH_STUCK_S`), and at `PARK_AT_S` (28 s) everything is dropped and the robot drives straight to park.
 
 ## Field positions and alliances (`FieldConstants.java`)
 
@@ -577,15 +735,15 @@ All positions use the **Pedro Pathing field frame**:
 * Heading 0° faces +x, and counter-clockwise is positive.
 
 Because the autonomous and TeleOp use the same frame, the autonomous can hand its final position straight to TeleOp:
-* At the end of the autonomous, `drive.saveForTeleop()` and `turret.saveForTeleop()` save the pose and turret angle.
-* TeleOp's `start()` loads them, so TeleOp knows exactly where the robot is, and it aims correctly from the first second.
+* Every loop, the autonomous saves the pose, turret angle and alliance with `PoseHandoff`. It also goes into a file on the Control Hub, so it survives an app restart or a stopped OpMode.
+* TeleOp loads it in INIT if it's fresh, so TeleOp knows exactly where the robot is and aims correctly from the first second. Y in INIT switches to the test start pose instead.
 
 Blue is red turned half a turn around the field center, (x, y, h) → (144 − x, 144 − y, h + 180°). So every position, path and target only has to be written once, for red.
 
 ## Changing values live
 
 Many settings can be changed while the robot is running, without redeploying the code:
-* **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel` and `Intake`.
-* **Panels:** classes marked `@Configurable`: `Shooter`, `ShooterCalculator` and `Flower_2Tip_auto`. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
+* **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel`, `Intake`, `Transfer`, `Vision`, `OdometryReset` and `Flower_2Tip_auto`.
+* **Panels:** classes marked `@Configurable`: `Shooter`, `ShooterCalculator`, `Transfer`, `Vision`, `Drive`, `PedroLocalization`, `OdometryReset`, `PoseHandoff` and `Flower_2Tip_auto`. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
 
-To make another class live-tunable (for example `Transfer`), add `@Config` and / or `@Configurable` above it. Once a good value is found, write it into the code so it's kept.
+To make another class live-tunable, add `@Config` and / or `@Configurable` above it. **Values changed live are lost when the robot app restarts:** once a good value is found, write it into the code so it's kept.
