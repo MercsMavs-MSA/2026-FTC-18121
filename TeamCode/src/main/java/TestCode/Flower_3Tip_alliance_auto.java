@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.Maverick.Autos;
+package TestCode;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
@@ -414,7 +414,7 @@ public class Flower_3Tip_alliance_auto extends LinearOpMode {
             transfer.addTelemetry(telemetry);
             PanelsDrawing.draw(follower.pose().x(), follower.pose().y(), follower.pose().heading(),
                     flowerClear ? follower.pose().heading() + shooter.getTurret().getAngleRad()
-                            + ShooterCalculator.TURRET_ZERO_OFFSET_RAD : Double.NaN,
+                            + ShooterCalculator.turretZeroOffsetRad() : Double.NaN,
                     lastAimX, lastAimY);
             telemetry.update();
         }

@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Maverick.Autos;
 
+import com.acmerobotics.dashboard.config.Config;
+
 import com.pedropathing.api.Paths;
 
 import com.pedropathing.api.PoseFactory;
@@ -27,6 +29,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Maverick.FieldConstants;
 import org.firstinspires.ftc.teamcode.Maverick.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Maverick.Robot;
+import org.firstinspires.ftc.teamcode.Maverick.StartPose;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Intake.Intake;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Shooter;
@@ -48,6 +51,7 @@ import java.util.List;
  * (holds still until it has stopped moving), shoots, and does the half-and-half (pause, move left, feed the rest).
  * Paths 7-8: park. At PARK_AT_S, anything still running is dropped and it parks directly.
  */
+@Config         // FTC Dashboard: same values
 @Configurable   // Panels: every tuning value below (trims, shoot times, ...) is editable live
 @Autonomous(name = "Flower_2Tip_auto", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
 public class Flower_2Tip_auto extends LinearOpMode {
@@ -157,6 +161,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     private Follower follower;
     private List<LynxModule> hubs;
+    private StartPose startPoseSetter;   // puts the start pose into the Pinpoint and checks it stuck
     private Drive drive;
     private Intake intake;
     private Transfer transfer;
@@ -350,6 +355,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         if (Robot.USE_VISION) vision = new Vision(hardwareMap);
 
         follower = Constants.create(hardwareMap);
+        startPoseSetter = new StartPose(hardwareMap, follower);
 
         // ===== INIT: pick alliance (X = blue, B = red), same as TeleOp =====
         while (opModeInInit()) {
@@ -358,9 +364,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
             Robot.ALLIANCE = ALLIANCE;   // TeleOp keeps the same alliance
 
             buildPoses();
+            startPoseSetter.apply(start, false);   // set during INIT, re-written until the Pinpoint reads it back
             telemetry.addData("Alliance", "%s   (X = blue, B = red)", ALLIANCE);
             telemetry.addData("Start pose", "(%.1f, %.1f, %.0f deg)",
                     start.x(), start.y(), Math.toDegrees(start.heading()));
+            telemetry.addData("Odometry", startPoseSetter.status());
             telemetry.addData("Status", "Ready - press START");
             PanelsDrawing.draw(start.x(), start.y(), start.heading(), Double.NaN, Double.NaN, Double.NaN);   // start pose
             telemetry.update();
@@ -369,9 +377,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         PanelsDrawing.init();   // clear the INIT drawing's trail (alliance switching moved the start pose)
 
         buildPoses();
-        follower.setPose(start);
-        follower.update();
-        drive.setPose(new Pose2D(DistanceUnit.INCH, start.x(), start.y(), AngleUnit.RADIANS, start.heading()));
+        startPoseSetter.apply(start, true);   // normally already SET in INIT; writes now if it isn't
         syncPose();
         PoseHandoff.saveNow(start.x(), start.y(), start.heading(), 0.0, ALLIANCE);   // a fresh handoff from START on
 
@@ -409,6 +415,9 @@ public class Flower_2Tip_auto extends LinearOpMode {
                 schedule(autoRoutine());
             }
 
+            // START came before the Pinpoint took the start pose: keep re-writing it while nothing moves yet
+            if (!flowerClear && !startPoseSetter.isSet()) startPoseSetter.apply(start, false);
+
             follower.update();
             syncPose();
             saveHandoff();   // every loop: TeleOp gets the latest pose even if this auto is cut off
@@ -421,6 +430,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
             transfer.update();
 
             telemetry.addData("Alliance", ALLIANCE);
+            if (!startPoseSetter.isSet()) telemetry.addData("WARNING", "start pose not confirmed: odometry %s",
+                    startPoseSetter.status());
             telemetry.addData("Volley", "%s   flywheel %.0f / shot %.0f rpm", volleyStep,
                     shooter.getFlywheel().getRpm(), shooter.shotRpm() + shooter.flywheelBias);
             telemetry.addData("Path timeouts", "%d%s", pathTimeouts,
@@ -444,7 +455,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
             // Panels Field widget: robot, turret aim line, aim target, trail
             PanelsDrawing.draw(follower.pose().x(), follower.pose().y(), follower.pose().heading(),
                     flowerClear ? follower.pose().heading() + shooter.getTurret().getAngleRad()
-                            + ShooterCalculator.TURRET_ZERO_OFFSET_RAD : Double.NaN,
+                            + ShooterCalculator.turretZeroOffsetRad() : Double.NaN,
                     lastAimX, lastAimY);
             telemetry.update();
         }

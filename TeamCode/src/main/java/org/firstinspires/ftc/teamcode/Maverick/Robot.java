@@ -119,6 +119,7 @@ public class Robot extends OpMode {
 
         drive = new Drive(hardwareMap);
         follower = Constants.create(hardwareMap);
+        drive.usePedroLocalizer(follower.localizer);   // PedroLocalization.PedroPathing_Localization picks Pedro or the Pinpoint
         setDriveMotorDirections();
         intake = new Intake(hardwareMap);
         transfer = new Transfer(hardwareMap);
@@ -253,7 +254,8 @@ public class Robot extends OpMode {
             if (!holdingPosition) {
                 holdingPosition = true;
                 holdPose = new Pose(drive.getX(), drive.getY(), drive.getHeadingRad());
-                follower.setPose(holdPose);
+                // Pedro only needs the pose copied in when it isn't already the localizer
+                if (!drive.usingPedroLocalizer()) follower.setPose(holdPose);
                 follower.hold(holdPose);
                 setPedroMotorDirections();
             }
@@ -305,7 +307,7 @@ public class Robot extends OpMode {
         else telemetry.addData("Vision", "OFF (Robot.USE_VISION)");
         // Panels Field widget: robot, turret aim line, aim target, trail
         PanelsDrawing.draw(drive.getX(), drive.getY(), drive.getHeadingRad(),
-                drive.getHeadingRad() + shooter.getTurret().getAngleRad() + ShooterCalculator.TURRET_ZERO_OFFSET_RAD,
+                drive.getHeadingRad() + shooter.getTurret().getAngleRad() + ShooterCalculator.turretZeroOffsetRad(),
                 TARGET_X, TARGET_Y);
         telemetry.update();
     }

@@ -33,7 +33,7 @@ public class TurretRTP {
     }
 
     public void setTargetAngle(double rad) {
-        targetRad = Range.clip(rad, ShooterCalculator.TURRET_MIN_RAD, ShooterCalculator.TURRET_MAX_RAD);
+        targetRad = Range.clip(rad, ShooterCalculator.turretMinRad(), ShooterCalculator.turretMaxRad());
     }
 
     public void update() {

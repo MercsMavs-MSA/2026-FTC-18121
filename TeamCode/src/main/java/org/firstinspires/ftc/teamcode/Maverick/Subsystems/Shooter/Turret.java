@@ -94,11 +94,11 @@ public class Turret {
     }
 
     private static double softMinRad() {
-        return ShooterCalculator.TURRET_MIN_RAD;
+        return ShooterCalculator.turretMinRad();
     }
 
     private static double softMaxRad() {
-        return ShooterCalculator.TURRET_MAX_RAD;
+        return ShooterCalculator.turretMaxRad();
     }
 
     public void saveForTeleop() {

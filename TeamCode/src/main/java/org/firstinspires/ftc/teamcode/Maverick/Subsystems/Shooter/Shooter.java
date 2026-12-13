@@ -90,7 +90,7 @@ public class Shooter {
     private double targetY = 0.0;
 
     private ShooterCalculator.ShotSolution calculatedShot;
-    private double azimuthAngle = 0.0;
+    private double turretSetpointRad = 0.0;   // turret target sent this loop (all offsets included)
     private double flywheelVel = 0.0;
     private final ElapsedTime sinceShooting = new ElapsedTime();   // time since the shooter last aimed for a shot
 
@@ -124,10 +124,15 @@ public class Shooter {
         angleBiasRad = useTeleopAngleBias
                 ? ShooterCalculator.angleBiasRad(Math.hypot(aimX - drive.getX(), aimY - drive.getY())) : 0.0;
 
+        // turning: turn the turret the opposite way ahead of time so it keeps up
+        turnLeadRad = MOVING_SHOT_COMP ? -velHeading * TURN_LEAD_S : 0.0;
+        // Every offset (vision, TeleOp angle bias, turretBias / auto trims, turning lead) goes INTO the solve, so
+        // the shortest-turn choice and the travel limits apply to the real setpoint. (They used to be added
+        // after it, so a trim near a limit could be clipped off.)
         calculatedShot = ShooterCalculator.solve(
                 drive.getX(), drive.getY(), drive.getHeadingRad(),
                 aimX, aimY,
-                turret.getAngleRad(), aimCorrectionRad + angleBiasRad);
+                turret.getAngleRad(), aimCorrectionRad + angleBiasRad + turretBias + turnLeadRad);
         // speed from the virtual goal's distance, or from the real goal's
         rpmShot = (LEAD_ADJUSTS_RPM || leadIn == 0.0) ? calculatedShot : ShooterCalculator.solve(
                 drive.getX(), drive.getY(), drive.getHeadingRad(),
@@ -136,36 +141,33 @@ public class Shooter {
         // TeleOp only, top CELL only: the close-range rpm trim (ShooterCalculator.TopCloseRpmTrim)
         topCloseTrimRpm = (useTeleopAngleBias && teleopTopCell)
                 ? ShooterCalculator.topCloseTrimRpm(rpmShot.distanceIn) : 0.0;
-        // turning: turn the turret the opposite way ahead of time so it keeps up
-        turnLeadRad = MOVING_SHOT_COMP ? -velHeading * TURN_LEAD_S : 0.0;
-
         // FIXED SHOT: grab the turret angle the moment RB goes down, hold it until RB is released
         if (!fixedShot || !FIXED_SHOT_HOLDS_TURRET) fixedTurretRad = Double.NaN;
         else if (Double.isNaN(fixedTurretRad)) fixedTurretRad = turret.getAngleRad();
 
         switch (shooterState) {
             case SHOOT:
-                azimuthAngle = Double.isNaN(fixedTurretRad)
-                        ? calculatedShot.turretAngleRad + turnLeadRad
-                        : fixedTurretRad - turretBias;   // turretBias is added below: the setpoint = the grabbed angle
+                turretSetpointRad = Double.isNaN(fixedTurretRad)
+                        ? calculatedShot.turretAngleRad   // already includes turretBias and the turning lead
+                        : fixedTurretRad;                 // the angle grabbed when RB went down
                 flywheelVel = shotRpm() + flywheelBias;
                 break;
             case IDLE:
                 if (TRACK_WHEN_IDLE || aimWhileIdle) {
-                    azimuthAngle = calculatedShot.turretAngleRad + turnLeadRad;
+                    turretSetpointRad = calculatedShot.turretAngleRad;
                 } else if (goHome) {
-                    azimuthAngle = Math.toRadians(HOME_DEG);   // hold where it is for HOME_DELAY_S, then park
+                    turretSetpointRad = Math.toRadians(HOME_DEG) + turretBias;   // hold where it is for HOME_DELAY_S, then park
                 }
                 // slow roll; off in full-power test mode, where any target would mean full power
                 flywheelVel = Flywheel.FULL_POWER_MODE ? 0.0 : IDLE_RPM;
                 break;
             case STOW:
             default:
-                azimuthAngle = 0.0;
+                turretSetpointRad = turretBias;
                 flywheelVel = 0.0;
                 break;
         }
-        turret.setTargetAngle(azimuthAngle + turretBias);
+        turret.setTargetAngle(turretSetpointRad);   // Turret also clips it to the travel limits
         flywheel.setTargetRpm(flywheelVel);
 
         turret.update();
@@ -310,7 +312,7 @@ public class Shooter {
                 Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
                 : "OFF (MOVING_SHOT_COMP)");
         telemetry.addData("Turret", "%.1f / %.1f deg%s",
-                Math.toDegrees(turret.getAngleRad()), Math.toDegrees(azimuthAngle + turretBias),
+                Math.toDegrees(turret.getAngleRad()), Math.toDegrees(turretSetpointRad),
                 calculatedShot.reachable ? "" : " (target outside turret travel)");
         telemetry.addData("Flywheel", "%.0f / %.0f rpm", flywheel.getRpm(), flywheel.getTargetRpm());
         telemetry.addData("Flywheel Speed", flywheel.getRpm());

@@ -10,20 +10,31 @@ import com.bylazar.configurables.annotations.Configurable;
 @Configurable   // Panels: the shot map modifiers below show up under Configurables
 @Config         // FTC Dashboard: same
 public class ShooterCalculator {
-    public static final double TURRET_OFFSET_FORWARD_IN = -2.71;
-    public static final double TURRET_OFFSET_LEFT_IN = 0.0;
+    // ===== Turret position on the robot (inches from the robot's center) =====
+    public static double TURRET_OFFSET_FORWARD_IN = -2.71;
+    public static double TURRET_OFFSET_LEFT_IN = 0.0;
 
-    public static final double TURRET_MIN_DEG = 0.0;
-    public static final double TURRET_MAX_DEG = 360.0;
-    public static final double TURRET_ZERO_OFFSET_DEG = 180.0;
+    // ===== TURRET TRAVEL: the wire limits. All editable live in Panels / Dashboard. =====
+    // Turret angle 0 = where it is zeroed at INIT (home). TURRET_ZERO_OFFSET_DEG = 180 means the shooter
+    // points straight BACK at 0, so turret 180 = straight forward and 0..360 = 180 deg each way from forward.
+    // The turret aims by the SHORTEST turn from where it is now, but only to angles inside MIN..MAX: it
+    // never goes past a limit, so the wires can't be pulled. When the goal moves past a limit, the only
+    // aim inside the limits is almost a full turn the other way, and it takes that (it can't go through).
+    public static double TURRET_MIN_DEG = 0.0;
+    public static double TURRET_MAX_DEG = 360.0;
+    public static double TURRET_ZERO_OFFSET_DEG = 180.0;
+    // A goal up to this far past a limit is aimed at from the limit itself (still inside the CELL opening),
+    // instead of swinging the long way round.
+    public static double LIMIT_TOLERANCE_DEG = 1.766;
 
-    public static final double TURRET_MIN_RAD = Math.toRadians(TURRET_MIN_DEG);
-    public static final double TURRET_MAX_RAD = Math.toRadians(TURRET_MAX_DEG);
-    public static final double TURRET_ZERO_OFFSET_RAD = Math.toRadians(TURRET_ZERO_OFFSET_DEG);
-    public static final double LIMIT_TOLERANCE_RAD = Math.toRadians(1.766);
+    // ===== Target size, for the aim tolerance =====
+    public static double TARGET_HALF_WIDTH_IN = 10.0;
+    public static double BALL_RADIUS_IN = 1.4;
 
-    public static final double TARGET_HALF_WIDTH_IN = 10.0;
-    public static final double BALL_RADIUS_IN = 1.4;
+    public static double turretMinRad()        { return Math.toRadians(TURRET_MIN_DEG); }
+    public static double turretMaxRad()        { return Math.toRadians(TURRET_MAX_DEG); }
+    public static double turretZeroOffsetRad() { return Math.toRadians(TURRET_ZERO_OFFSET_DEG); }
+    public static double limitToleranceRad()   { return Math.toRadians(LIMIT_TOLERANCE_DEG); }
 
     // ===== SHOT MAP MODIFIERS: rpm taken off each band of the shot map. Editable live in Panels
     //       (Configurables) and FTC Dashboard; a change takes effect on the next loop. =====
@@ -101,8 +112,8 @@ public class ShooterCalculator {
     public static ShotSolution solve(double robotX, double robotY, double robotHeadingRad, double targetX, double targetY,
                                      double turretAngleNowRad, double aimTrimRad) {
         return compute(robotX, robotY, robotHeadingRad, targetX, targetY, turretAngleNowRad, aimTrimRad,
-                TURRET_OFFSET_FORWARD_IN, TURRET_OFFSET_LEFT_IN, TURRET_MIN_RAD, TURRET_MAX_RAD,
-                TURRET_ZERO_OFFSET_RAD, TARGET_HALF_WIDTH_IN, BALL_RADIUS_IN);
+                TURRET_OFFSET_FORWARD_IN, TURRET_OFFSET_LEFT_IN, turretMinRad(), turretMaxRad(),
+                turretZeroOffsetRad(), TARGET_HALF_WIDTH_IN, BALL_RADIUS_IN);
     }
 
     /** Old signature (with a rpm trim), kept so older OpModes such as ShotCalibration still compile. The rpm trim is ignored. */
@@ -123,13 +134,17 @@ public class ShooterCalculator {
         double distance = Math.hypot(dx, dy);
         double fieldAngle = Math.atan2(dy, dx);
 
-        // Where the turret should point, relative to the robot, within one turn.
+        // Where the turret should point, relative to the robot, within one turn. aimTrimRad holds EVERY
+        // offset (vision, biases, trims, turning lead), so the limit check below is on the real setpoint.
         double desired = wrap(fieldAngle - robotHeadingRad - zeroOffsetRad + aimTrimRad);
 
+        // The same direction repeats every full turn. Of the copies inside the travel limits, take the one
+        // closest to where the turret is now: the shortest turn that never crosses a limit.
+        double tol = limitToleranceRad();
         double best = Double.NaN;
-        for (int k = -1; k <= 2; k++) {
+        for (int k = -3; k <= 3; k++) {
             double c = desired + k * 2.0 * Math.PI;
-            if (c >= minRad - LIMIT_TOLERANCE_RAD && c <= maxRad + LIMIT_TOLERANCE_RAD && (Double.isNaN(best) || Math.abs(c - turretAngleNowRad) < Math.abs(best - turretAngleNowRad))) {
+            if (c >= minRad - tol && c <= maxRad + tol && (Double.isNaN(best) || Math.abs(c - turretAngleNowRad) < Math.abs(best - turretAngleNowRad))) {
                 best = c;
             }
         }

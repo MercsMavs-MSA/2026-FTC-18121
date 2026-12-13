@@ -1,5 +1,7 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive;
 
+import com.bylazar.configurables.annotations.Configurable;
+import com.pedropathing.localization.Localizer;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -11,8 +13,10 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
+@Configurable   // Panels: the drive powers are editable live
 public class Drive {
 
+    // The PedroPathing localizer and its on/off switch (PedroPathing_Localization) live in PedroLocalization.java
     public static double MAX_DRIVE_POWER = 0.8;
     public static double SLOW_DRIVE_POWER = 0.3;
     public static double TURN_SCALE = 0.9;
@@ -23,6 +27,7 @@ public class Drive {
     private final DcMotor backLeftDrive;
     private final DcMotor backRightDrive;
     private final GoBildaPinpointDriver pinpoint;
+    private final PedroLocalization pedro = new PedroLocalization();
 
     private Pose2D pose = new Pose2D(DistanceUnit.INCH, 0, 0, AngleUnit.DEGREES, 0);
 
@@ -52,17 +57,35 @@ public class Drive {
         backRightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
-        configurePinpoint();
+        PedroLocalization.applyPodSettings(pinpoint);   // pod settings come from pedro/Constants.java
     }
 
 
+    /** Give Drive Pedro's localizer (follower.localizer), so PedroPathing_Localization can use it. */
+    public void usePedroLocalizer(Localizer localizer) {
+        pedro.attach(localizer);
+    }
+
+    /** True when this loop's pose comes from Pedro's localizer. */
+    public boolean usingPedroLocalizer() {
+        return pedro.isActive();
+    }
+
     public void updatePose() {
-        pinpoint.update();
-        pose = pinpoint.getPosition();
+        if (pedro.isActive()) {
+            pose = pedro.update();
+        } else {
+            pinpoint.update();
+            pose = pinpoint.getPosition();
+        }
     }
 
     public void setPose(Pose2D newPose) {
-        pinpoint.setPosition(newPose);
+        if (pedro.isActive()) {
+            pedro.setPose(newPose);
+        } else {
+            pinpoint.setPosition(newPose);
+        }
         pose = newPose;
     }
 
@@ -163,17 +186,8 @@ public class Drive {
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addData("Pose", "x %.1f in  y %.1f in  h %.1f deg",
-                getX(), getY(), pose.getHeading(AngleUnit.DEGREES));
-    }
-
-    private void configurePinpoint() {
-        // Pod offsets (inches): X pod sideways from center (left +), Y pod forward of center (forward +)
-        pinpoint.setOffsets(91.55102, -86.33307, DistanceUnit.MM); //these are tuned for 3110-0002-0001 Product Insight #1
-        pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        pinpoint.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.REVERSED,
-                GoBildaPinpointDriver.EncoderDirection.REVERSED);
-        // Resets pose to 0,0,0 and recalibrates the IMU: the robot must be still during init
-        pinpoint.resetPosAndIMU();
+        telemetry.addData("Pose", "x %.1f in  y %.1f in  h %.1f deg  (%s)",
+                getX(), getY(), pose.getHeading(AngleUnit.DEGREES),
+                usingPedroLocalizer() ? "PedroPathing localizer" : "Pinpoint direct");
     }
 }
