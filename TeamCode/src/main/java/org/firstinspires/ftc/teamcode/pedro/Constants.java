@@ -64,9 +64,23 @@ public class Constants {
     );
 
     public static Follower create(HardwareMap h) {
-        Mecanum drivetrain = new Mecanum(h, drivetrainConfig);
-        PinpointLocalizer localizer = new PinpointLocalizer(h, localizerConfig);
-        Foresight algorithm = new Foresight(foresightConfig);
-        return new Follower(localizer, drivetrain, algorithm);
+        return create(h, false);
+    }
+
+    /**
+     * keepPose = true: the Pinpoint is NOT reset or recalibrated, so it keeps the pose it has been counting
+     * (TeleOp right after an auto: the odometry carries on from the auto's live count).
+     */
+    public static Follower create(HardwareMap h, boolean keepPose) {
+        PinpointLocalizer.ResetMode normal = localizerConfig.resetMode.get();
+        if (keepPose) localizerConfig.resetMode.set(PinpointLocalizer.ResetMode.NONE);
+        try {
+            Mecanum drivetrain = new Mecanum(h, drivetrainConfig);
+            PinpointLocalizer localizer = new PinpointLocalizer(h, localizerConfig);
+            Foresight algorithm = new Foresight(foresightConfig);
+            return new Follower(localizer, drivetrain, algorithm);
+        } finally {
+            localizerConfig.resetMode.set(normal);   // the next OpMode resets as usual
+        }
     }
 }

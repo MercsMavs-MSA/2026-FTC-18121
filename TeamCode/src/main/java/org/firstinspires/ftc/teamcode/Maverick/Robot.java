@@ -114,6 +114,8 @@ public class Robot extends OpMode {
     // ===== Start pose (set during INIT, see init_loop) =====
     private PoseHandoff.Record handoff;      // the auto's saved pose; null = no auto has ever saved one
     private boolean useAutoPose = false;     // INIT choice: the auto's pose (true) or the test start pose
+    private boolean poseIsLive = false;      // the Pinpoint kept counting from the auto: its live pose is used as is
+    private boolean wroteSavedPose = false;  // the Pinpoint had been reset, so the auto's saved pose was written in
     private boolean startPoseSet = false;    // the Pinpoint reads back the chosen start pose
     private final ElapsedTime poseWriteTimer = new ElapsedTime();
     private static final double POSE_SET_TOL_IN = 0.5, POSE_SET_TOL_DEG = 1.0;
@@ -130,8 +132,15 @@ public class Robot extends OpMode {
             hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
         }
 
-        drive = new Drive(hardwareMap);
-        follower = Constants.create(hardwareMap);
+        // Auto -> TeleOp handoff (PoseHandoff): if an auto (or a TeleOp restarted mid-match) saved a pose
+        // recently, DON'T reset the Pinpoint: it keeps the live odometry count from the auto. Read from the
+        // file if the app restarted since the auto (statics wiped).
+        handoff = PoseHandoff.load();
+        useAutoPose = handoff != null && handoff.isFresh();
+        if (useAutoPose) ALLIANCE = handoff.alliance;   // same alliance as the auto (X / B still change it)
+
+        drive = new Drive(hardwareMap, useAutoPose);
+        follower = Constants.create(hardwareMap, useAutoPose);
         drive.usePedroLocalizer(follower.localizer);   // PedroLocalization.PedroPathing_Localization picks Pedro or the Pinpoint
         setDriveMotorDirections();
         intake = new Intake(hardwareMap);
@@ -141,11 +150,6 @@ public class Robot extends OpMode {
         if (USE_VISION) vision = new Vision(hardwareMap);
         llPose = new LimelightPoseCorrection(hardwareMap);   // does nothing to the pose while ENABLED is false
 
-        // Auto -> TeleOp handoff (PoseHandoff): use the auto's pose if an auto saved it recently and no TeleOp
-        // has started from it yet. Read from the file if the app restarted since the auto (statics wiped).
-        handoff = PoseHandoff.load();
-        useAutoPose = handoff != null && handoff.isFresh();
-        if (useAutoPose) ALLIANCE = handoff.alliance;   // same alliance as the auto (X / B still change it)
         poseWriteTimer.reset();
 
         telemetry.addData("Status", "Initialized");
@@ -162,8 +166,11 @@ public class Robot extends OpMode {
 
         telemetry.addData("Alliance", "%s   (X = blue, B = red)", ALLIANCE);
         if (useAutoPose) {
-            telemetry.addData("Start pose", "FROM AUTO (saved %.0f s ago%s)   Y = use the test start instead",
-                    handoff.ageS(), handoff.isFresh() ? "" : ", " + handoff.staleReason() + ", forced with Y");
+            telemetry.addData("Start pose", "FROM %s (saved %.0f s ago%s)   Y = use the test start instead",
+                    handoff.source, handoff.ageS(), handoff.isFresh() ? "" : ", " + handoff.staleReason() + ", forced with Y");
+            telemetry.addData("Odometry source", poseIsLive && !wroteSavedPose
+                    ? "LIVE: the Pinpoint kept counting from the auto"
+                    : "SAVED: the Pinpoint was reset, the auto's last live pose was written in");
             if (handoff.alliance != ALLIANCE) {
                 telemetry.addData("WARNING", "the auto ran as %s, TeleOp is set to %s", handoff.alliance, ALLIANCE);
             }
@@ -196,12 +203,18 @@ public class Robot extends OpMode {
     private boolean applyStartPose(boolean force) {
         Pose2D want = chosenStartPose();
         drive.updatePose();
+        // From the auto: if the Pinpoint is still counting (its pose is near the auto's last saved one), keep
+        // its live pose exactly as it is. Only if it was reset / lost power is the saved pose written in.
+        poseIsLive = useAutoPose && drive.isOdometryReady()
+                && handoff.matches(drive.getX(), drive.getY(), drive.getHeadingRad());
+        if (poseIsLive) return true;
         double errIn = Math.hypot(drive.getX() - want.getX(DistanceUnit.INCH), drive.getY() - want.getY(DistanceUnit.INCH));
         double errDeg = Math.abs(Math.toDegrees(AngleUnit.normalizeRadians(
                 drive.getHeadingRad() - want.getHeading(AngleUnit.RADIANS))));
         boolean ready = drive.isOdometryReady();
         boolean matches = ready && errIn <= POSE_SET_TOL_IN && errDeg <= POSE_SET_TOL_DEG;
         if (!matches && (force || (ready && poseWriteTimer.milliseconds() >= 100))) {
+            if (useAutoPose) wroteSavedPose = true;
             drive.setPose(want);
             follower.setPose(new Pose(want.getX(DistanceUnit.INCH), want.getY(DistanceUnit.INCH),
                     want.getHeading(AngleUnit.RADIANS)));
@@ -214,7 +227,6 @@ public class Robot extends OpMode {
     public void start() {
         // Normally already set in INIT; this only writes if START came before it read back.
         applyStartPose(true);
-        PoseHandoff.markUsed();   // the next TeleOp run won't take the auto's pose automatically
         drive.setDriverForward(FieldConstants.driverForwardRad(ALLIANCE));
         follower.setPose(new Pose(drive.getX(), drive.getY(), drive.getHeadingRad()));
         shooter.getTurret().zeroAt(useAutoPose ? handoff.turretRad : 0.0);   // test start: turret at home
@@ -346,6 +358,9 @@ public class Robot extends OpMode {
         llPose.addTelemetry(telemetry);
         spotDrive.addTelemetry(telemetry, drive, ALLIANCE);
         // Panels Field widget: robot, turret aim line, aim target, trail
+        // Save the live pose every loop: a TeleOp restarted mid-match carries on from here (PoseHandoff)
+        PoseHandoff.saveTeleop(drive.getX(), drive.getY(), drive.getHeadingRad(),
+                shooter.getTurret().getAngleRad(), ALLIANCE, false);
         PanelsDrawing.draw(drive.getX(), drive.getY(), drive.getHeadingRad(),
                 drive.getHeadingRad() + shooter.getTurret().getAngleRad() + ShooterCalculator.turretZeroOffsetRad(),
                 TARGET_X, TARGET_Y);
@@ -523,6 +538,8 @@ public class Robot extends OpMode {
 
     @Override
     public void stop() {
+        PoseHandoff.saveTeleop(drive.getX(), drive.getY(), drive.getHeadingRad(),
+                shooter.getTurret().getAngleRad(), ALLIANCE, true);   // written to the file now
         shooter.stop();
         intake.stop();
         transfer.stop();

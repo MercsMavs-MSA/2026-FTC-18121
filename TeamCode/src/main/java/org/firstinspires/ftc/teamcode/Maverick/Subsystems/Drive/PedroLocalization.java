@@ -57,9 +57,14 @@ public class PedroLocalization {
     /**
      * ONE set of pod settings for the whole robot: PedroPathing's (pedro/Constants.localizerConfig), the
      * same ones the autos drive with. Change pod offsets / directions in pedro/Constants.java only.
-     * Resets the pose to 0,0,0 and recalibrates the IMU: the robot must be still during init.
+     * reset = true: resets the pose to 0,0,0 and recalibrates the IMU (the robot must be still during init).
+     * reset = false: keeps the pose the Pinpoint has been counting (TeleOp right after an auto).
      */
     public static void applyPodSettings(GoBildaPinpointDriver pinpoint) {
+        applyPodSettings(pinpoint, true);
+    }
+
+    public static void applyPodSettings(GoBildaPinpointDriver pinpoint, boolean reset) {
         PinpointConfig c = Constants.localizerConfig;
         pinpoint.setOffsets(c.xPodOffset.get(), c.yPodOffset.get(), c.offsetUnits.get());
         if (c.ticksPerUnit.get().isPresent()) {
@@ -68,6 +73,6 @@ public class PedroLocalization {
             pinpoint.setEncoderResolution(c.podType.get());
         }
         pinpoint.setEncoderDirections(c.xPodDirection.get(), c.yPodDirection.get());
-        pinpoint.resetPosAndIMU();
+        if (reset) pinpoint.resetPosAndIMU();
     }
 }

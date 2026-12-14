@@ -35,6 +35,11 @@ public class Drive {
     private double driverForwardRad = 0.0;
 
     public Drive(HardwareMap hardwareMap) {
+        this(hardwareMap, false);
+    }
+
+    /** keepPose = true: don't reset the Pinpoint (TeleOp after an auto keeps the auto's live odometry count). */
+    public Drive(HardwareMap hardwareMap, boolean keepPose) {
         frontLeftDrive = hardwareMap.get(DcMotor.class, "frontLeftDrive");
         frontRightDrive = hardwareMap.get(DcMotor.class, "frontRightDrive");
         backLeftDrive = hardwareMap.get(DcMotor.class, "backLeftDrive");
@@ -57,7 +62,7 @@ public class Drive {
         backRightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
-        PedroLocalization.applyPodSettings(pinpoint);   // pod settings come from pedro/Constants.java
+        PedroLocalization.applyPodSettings(pinpoint, !keepPose);   // pod settings come from pedro/Constants.java
     }
 
 
