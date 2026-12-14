@@ -17,6 +17,73 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 14, 2026: Testing branch: odometry based on the robot's real size, wall-touch fix, brownout guard, light bar
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** the odometry slowly got off during matches. Two of the reasons came from the code assuming a different robot size than Maverick's. This fixes those and adds three TeleOp helpers. Every part has an on/off switch in Panels.
+
+**Robot size (`RobotSize.java`, numbers from the CAD, still to tune with a tape measure)**
+* All distances are from the middle of the 4 mecanum wheels, the point the robot spins about and the point the odometry reports:
+
+  | Edge | Distance from center |
+  |---|---|
+  | Front (intake funnels, flower arm up) | 8.23 in |
+  | Front, flower arm down | 12.15 in |
+  | Back (back plate) | 7.46 in |
+  | Left / right (outer drive plates) | 6.98 in each |
+* **Odometry pod offsets fixed.** The CAD has the forward-measuring pod **3.76 in left** of center and the strafe pod **3.24 in behind** it. The code had 2.95 / 2.33, about 1.2 in off.
+  * A wrong offset makes the position move whenever the robot turns: about 1.7 in after a 90° turn and 2.4 in after a half turn.
+  * Every pose fix (D-pad down, Limelight, auto handoff) then locks that error in.
+  * `pedro/Constants.applyPodOffsets()` now uses the `RobotSize` numbers in every OpMode. `USE_POD_OFFSETS = false` puts the old ones back.
+* **Start poses against a wall come from the size** (`SIZE_BASED_POSES`). The old numbers assumed a bigger robot:
+
+  | Pose | Before | Now |
+  |---|---|---|
+  | Flower auto and TeleOp test start (left side on the audience wall) | y = 8.21 | y = 6.98 |
+  | Park start (left side on the red wall) | x = 9.07 | x = 6.98 |
+  | D-pad down corner reset (red, facing 270°) | (8.3, 133.3) | (6.98, 136.54) |
+
+  * The coordinate along the wall is still the typed number.
+  * `RED_CORNER_GAP_X_IN` / `_Y_IN` (in `OdometryReset`) cover a field element that keeps the robot off a corner wall.
+  * The robot is placed on the field exactly as before. Only the number the code believes changed.
+* The Panels field now draws the robot's real outline instead of a 16 in circle.
+* **The autonomous programs' real positions move by about 1–2 in** because of the new pod offsets and start poses. Re-check the Flower auto's shots and Park.
+
+**Wall-touch odometry fix (`Drive/WallOdometryFix.java`)**
+* Push the robot flat into a wall: left stick into it, no turning, still for `STILL_TIME_S` (0.3 s).
+  * The distance from that wall is set from `RobotSize`, and the heading snaps to the nearest 90°.
+  * In a corner both x and y are fixed.
+  * It fixes once per touch.
+* Skipped when:
+  * more than `SQUARE_DEG` (8°) off square to the wall
+  * the fix would be over `MAX_FIX_IN` (6 in) or `MAX_FIX_DEG` (10°): probably a ball or a robot in the way
+  * the touching face is the front while the flower arm is down or in BLOCKER
+  * a flower is on that stretch of wall
+  * Pedro is driving or holding
+* After a real fix, the vision correction is reset, like D-pad down. Telemetry: **"Wall fix"** and **"Wall fix last"**.
+
+**Brownout guard (`Drive/BrownoutGuard.java`, `pedro/ScaledMecanum.java`)**
+* With the battery at `BROWNOUT_VOLTS` (**9.0 V**) or below, the drive drops at once to `MIN_DRIVE_SCALE` (60%). Above `RECOVER_VOLTS` (9.4 V) it climbs back to full over `RECOVER_TIME_S` (0.5 s).
+* It covers the sticks and Pedro (auto-drive and hold). It never touches the flywheel, intake or transfer, so shots keep their speed and the hubs don't brown out and reset.
+* It reads the battery every 40 ms. The autonomous programs always run at full power.
+
+**Controller light bar (`ControllerLights.java`, PS4 / PS5 controllers only)**
+* **Purple:** auto-drive is driving to a shooting spot.
+* **Green:** at speed and aimed, safe to feed.
+* **Yellow:** revving.
+* **Alliance color:** anything else.
+* Every color is editable in Panels. A color is only sent when it changes.
+
+**Cleanup:** the old `TestCode/` folder (Rooster code, old autos, the untested 3-tip autos, old path files) was removed from `MAV-Testing` only. It's still on the other branches.
+
+**Still to do:**
+1. Measure the bumper and pod distances on the real robot.
+2. Spin test: set the pose with D-pad down and spin in place. x and y should stay within about 0.3 in. If they swing in a circle, adjust the pod offsets.
+3. Re-check the Flower auto and Park.
+4. Watch "Wall fix" telemetry against each wall.
+
+---
+
 ### December 13, 2026: Testing branch: TeleOp keeps the autonomous's live odometry
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
 
@@ -615,6 +682,7 @@ This repository has three branches:
 | **master** | The original robot's code (**Rooster**). |
 | **Classwork** | Where the software members learn FTC Java: practice and test code. |
 | **MAV-Working** | The current branch for the latest robot (**Maverick**). New robot code goes here. |
+| **MAV-Testing** | Maverick features being tried out before they go into `MAV-Working`. |
 
 # TeamCode
 
@@ -630,6 +698,8 @@ TeamCode/src/main/java/
 │   │   ├── PoseHandoff.java       Auto -> TeleOp pose handoff
 │   │   ├── StartPose.java         Sets and checks the autonomous start pose
 │   │   ├── PanelsDrawing.java     Robot drawing on the Panels field
+│   │   ├── RobotSize.java         Robot size, pod offsets, wall poses (MAV-Testing)
+│   │   ├── ControllerLights.java  Controller light bar colors (MAV-Testing)
 │   │   ├── Autos/                 Autonomous OpModes
 │   │   ├── PedroPathing_Paths/    Pedro visualizer path files (.pp.json)
 │   │   ├── Subsystems/            One class per mechanism
@@ -639,14 +709,16 @@ TeamCode/src/main/java/
 │   │   │   └── Shooter/           (Flywheel, Turret, ShooterCalculator, Vision/)
 │   │   └── Tuning/                Tuning and calibration OpModes
 │   └── pedro/                     Pedro Pathing setup and tuners
-└── TestCode/                      Old robot code, untested autos and test programs
+└── TestCode/                      Old robot code, untested autos and test programs (removed on MAV-Testing)
 ```
 
 ### Maverick/
 The code for the current robot.
 * **`Robot.java`**: the TeleOp, **"18121 Maverick TeleOp"**. It creates every subsystem and maps the gamepad controls to them. It has a one-driver mode and a driver + operator mode (`TWO_DRIVER`), and picks the alliance (X = blue, B = red) in INIT.
 * **`FieldConstants.java`**: field positions for BIOBUZZ (start poses, aim points, CELLs, AprilTag IDs) in Pedro Pathing coordinates, so poses carry straight from the autonomous into TeleOp. Blue positions are the red ones turned half a turn about the field center.
-* **`OdometryReset.java`**: the corner reset pose (D-pad down), with separate Red and Blue values, editable in Panels.
+* **`OdometryReset.java`**: the corner reset pose (D-pad down), with separate Red and Blue values, editable in Panels. On `MAV-Testing` it's worked out from the robot's size by default (`RobotSize.SIZE_BASED_POSES`).
+* **`RobotSize.java`** (testing): the robot's real size from the CAD (center to each bumper edge) and the odometry pod offsets. Used for the pod offsets, the start and corner poses against walls, the wall-touch fix and the Panels outline.
+* **`ControllerLights.java`** (testing): the PS4 / PS5 light bar color shows the robot's state.
 * **`PoseHandoff.java`**: passes the autonomous's live pose, turret angle and alliance to TeleOp. It's saved every loop and to a file, so it survives the app restarting. TeleOp keeps the Pinpoint's live count from the autonomous when it can, and saves its own pose every loop for a mid-match restart.
 * **`StartPose.java`**: used by the autonomous programs to write the start pose during INIT and check that the Pinpoint really took it.
 * **`ShootingSpots.java`** (testing): the TeleOp auto-drive shooting spots, their rpm, the X controls, and the field obstacles to drive around. All editable in Panels.
@@ -664,7 +736,7 @@ Path files (`.pp.json`) for the [Pedro Pathing visualizer](https://visualizer.pe
 
 ### Maverick/Subsystems/
 Each mechanism has its own class with an `update()` method that is called once per loop, so OpModes only set states (for example `INTAKING`, `FEEDING`) and the subsystem handles the hardware.
-* **`Drive/`**: the mecanum drivetrain and the goBILDA Pinpoint odometry (robot position on the field). `PedroLocalization.java` lets TeleOp take its position from Pedro Pathing's localizer (`PedroPathing_Localization`, on by default). `ShootingSpotDrive.java` (testing) plans and drives the trip to a shooting spot when X is held.
+* **`Drive/`**: the mecanum drivetrain and the goBILDA Pinpoint odometry (robot position on the field). `PedroLocalization.java` lets TeleOp take its position from Pedro Pathing's localizer (`PedroPathing_Localization`, on by default). `ShootingSpotDrive.java` (testing) plans and drives the trip to a shooting spot when X is held. `WallOdometryFix.java` (testing) corrects the odometry when the robot is pushed flat into a wall. `BrownoutGuard.java` (testing) turns the drive down when the battery sags to 9 V.
 * **`Intake/`**: the intake motor and the flower servo.
 * **`Transfer/`**: the transfer motor and the gate servo that holds balls until the robot shoots.
 * **`Shooter/`**: everything for scoring.
@@ -683,11 +755,12 @@ OpModes for tuning the robot (they show in the "Tuning" group on the Driver Stat
 
 ### pedro/
 The [Pedro Pathing](https://pedropathing.com) setup.
-* **`Constants.java`**: the tuned follower constants for Maverick. Autonomous OpModes create the follower with `Constants.create(hardwareMap)`.
+* **`Constants.java`**: the tuned follower constants for Maverick. Autonomous OpModes create the follower with `Constants.create(hardwareMap)`. On `MAV-Testing` the pod offsets come from `RobotSize` (`applyPodOffsets()`).
+* **`ScaledMecanum.java`** (testing): Pedro's mecanum drivetrain, turned down by the brownout guard.
 * **`Tuning.java`** and **`procedures/`**: Pedro's tuning OpModes (localizer, velocity, PID tuners).
 
 ### TestCode/
-Code that is no longer used on the current robot, or isn't tested yet.
+Code that is no longer used on the current robot, or isn't tested yet. **Removed on `MAV-Testing`**; still on the other branches.
 * **`Flower_3Tip_alliance_auto.java`** and **`Flower_3Tip_sync_auto.java`**: the 3-tip autonomous programs (see the December 9 and 12 debriefs). Not tested yet.
 * **`Rooster_OLD/`**: the old robot's (Rooster) TeleOp and autonomous code.
 * **`OLD_Autos/`**: older Maverick autonomous OpModes.
@@ -736,6 +809,7 @@ TeleOp runs this over and over, many times a second:
 | X (hold) | Testing: drive to the best shooting spot on our side, revving to that spot's rpm on the way, then feed until X is let go |
 | Tap X once, then hold | Testing: same, but to the double-tap spot |
 | Right stick press | Testing: the X trip goes to the other side (HIVE tipped down on ours) |
+| Push flat into a wall | Testing: the odometry fixes the distance from that wall and the heading (`WallOdometryFix`) |
 | Circle (B) | Flower up / down |
 | D-pad right | Flower BLOCKER (a little below up, blocks other robots' shots) / back |
 | D-pad up | Manually toggle the gate |
@@ -820,6 +894,8 @@ Because the autonomous and TeleOp use the same frame, the autonomous can hand it
 * TeleOp doesn't reset the Pinpoint after an autonomous, so the odometry keeps counting from the autonomous's start. The saved pose is only a check, and a backup if the Pinpoint lost its count. TeleOp knows exactly where the robot is and aims correctly from the first second. Y in INIT switches to the test start pose instead.
 
 Blue is red turned half a turn around the field center, (x, y, h) → (144 − x, 144 − y, h + 180°). So every position, path and target only has to be written once, for red.
+
+**The robot's size (`RobotSize`, `MAV-Testing`).** The pose is the middle of the 4 mecanum wheels. When the robot is placed against a wall, its center is the wall plus the distance from the center to the touching edge (front 8.23, back 7.46, sides 6.98 in). The start poses, the corner reset and the wall-touch fix all use that, and the odometry pod offsets are measured from the same center.
 
 ## Changing values live
 
