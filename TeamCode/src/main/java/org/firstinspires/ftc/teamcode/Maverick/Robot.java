@@ -14,12 +14,14 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
+import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.ShootingSpotDrive;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Intake.Intake;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Shooter;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.ShooterCalculator;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Turret;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Transfer.Transfer;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Vision.Vision;
+import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Vision.LimelightPoseCorrection;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
@@ -38,6 +40,11 @@ import java.util.List;
  *               Shooter.FIXED_SHOT_DISTANCE_IN (48 in), whatever odometry says. Hold RB + A to feed at that speed.
  *               The turret stays where it was when RB was pressed (no tracking) until RB is released
  *               (Shooter.FIXED_SHOT_HOLDS_TURRET).
+
+ * Both schemes (TESTING, ShootingSpots / ShootingSpotDrive, all editable in Panels):
+ *               X (hold) = Pedro drives to the best shooting spot on our side and holds it while X is held.
+ *               X double-tap, then hold = the double-tap spot. Right stick press = this trip goes to the OTHER
+ *               side (robot is on the side where the HIVE is tipped down). Let go of X or move a stick = cancel.
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),
@@ -94,9 +101,12 @@ public class Robot extends OpMode {
     private Transfer transfer;
     private Shooter shooter;
     private Vision vision;   // null when USE_VISION was false at INIT
+    private LimelightPoseCorrection llPose;   // TESTING: on / off with LimelightPoseCorrection.ENABLED (Panels)
 
     private boolean holdingPosition = false;
     private Pose holdPose = new Pose(0, 0, 0);
+    private final ShootingSpotDrive spotDrive = new ShootingSpotDrive();   // TESTING: X = drive to a shooting spot
+    private boolean spotDriving = false;
 
     // ===== Start pose (set during INIT, see init_loop) =====
     private PoseHandoff.Record handoff;      // the auto's saved pose; null = no auto has ever saved one
@@ -126,6 +136,7 @@ public class Robot extends OpMode {
         shooter = new Shooter(hardwareMap, drive);
         shooter.useTeleopAngleBias = true;   // TeleOp only: ShooterCalculator.Angle*ShotMap turret biases
         if (USE_VISION) vision = new Vision(hardwareMap);
+        llPose = new LimelightPoseCorrection(hardwareMap);   // does nothing to the pose while ENABLED is false
 
         // Auto -> TeleOp handoff (PoseHandoff): use the auto's pose if an auto saved it recently and no TeleOp
         // has started from it yet. Read from the file if the app restarted since the auto (statics wiped).
@@ -232,6 +243,8 @@ public class Robot extends OpMode {
                 follower.hold(holdPose);
             }
             if (vision != null) vision.reset();   // the old correction was for the old pose
+            spotDrive.cancelNow(follower);        // a trip planned from the old pose is wrong now
+            llPose.reset();                       // the jump isn't real motion
             gamepad1.rumbleBlips(1);
         }
         // Circle (B) on either gamepad toggles the flower
@@ -250,7 +263,16 @@ public class Robot extends OpMode {
         // can't be pushed (or drift) off its spot while shooting. Same button(s) that feed: gamepad 1 A in the
         // one-driver scheme, either gamepad's A in the two-driver scheme.
         boolean holdRequested = gamepad1.a || (TWO_DRIVER && gamepad2.a);
-        if (holdRequested) {
+        // TESTING: X = auto-drive to a shooting spot (ShootingSpotDrive). While it drives / holds the spot it
+        // owns the drivetrain; A still feeds, it just doesn't start a second hold.
+        boolean wasSpotDriving = spotDriving;
+        spotDriving = spotDrive.update(gamepad1, drive, follower, ALLIANCE, shooter.getFlywheel().getBatteryVolts());
+        if (spotDriving) {
+            if (!wasSpotDriving) {
+                holdingPosition = false;   // the auto-drive replaces any A hold
+                setPedroMotorDirections();
+            }
+        } else if (holdRequested) {
             if (!holdingPosition) {
                 holdingPosition = true;
                 holdPose = new Pose(drive.getX(), drive.getY(), drive.getHeadingRad());
@@ -261,13 +283,18 @@ public class Robot extends OpMode {
             }
             follower.update();
         } else {
-            if (holdingPosition) {
+            if (holdingPosition || wasSpotDriving) {
                 holdingPosition = false;
                 follower.stop();
                 setDriveMotorDirections();
             }
             drive.teleopDrive(gamepad1.left_stick_y, gamepad1.left_stick_x, gamepad1.right_stick_x, false, false);
         }
+
+        // TESTING: Limelight position correction (LimelightPoseCorrection.ENABLED). Paused while Pedro holds
+        // position, so moving the pose can't make the hold drive the robot.
+        llPose.update(drive, shooter.getTurret().getAngleRad(), shooter.getTurret().getVelocityRadPerSec(),
+                !holdingPosition && !spotDriving);
 
         // Pick the CELL for our half of the field, but never in the middle of a shot.
         if (AUTO_CELL && !shooting) setCell(cellForHalf(drive.getY()));
@@ -308,6 +335,8 @@ public class Robot extends OpMode {
         transfer.addTelemetry(telemetry);
         if (USE_VISION && vision != null) vision.addTelemetry(telemetry);
         else telemetry.addData("Vision", "OFF (Robot.USE_VISION)");
+        llPose.addTelemetry(telemetry);
+        spotDrive.addTelemetry(telemetry, drive, ALLIANCE);
         // Panels Field widget: robot, turret aim line, aim target, trail
         PanelsDrawing.draw(drive.getX(), drive.getY(), drive.getHeadingRad(),
                 drive.getHeadingRad() + shooter.getTurret().getAngleRad() + ShooterCalculator.turretZeroOffsetRad(),
