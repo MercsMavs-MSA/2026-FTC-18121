@@ -17,6 +17,56 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 13, 2026: Testing branch: drive to a shooting spot and Limelight position correction
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** try two new TeleOp features on the testing branch. Both can be turned off in Panels, and every setting is editable there.
+
+**Drive to a shooting spot and shoot (`ShootingSpots.java`, `Drive/ShootingSpotDrive.java`)**
+* **Hold X:** Pedro Pathing drives to the best shooting spot on our side of the field.
+  * With the battery under `LOW_BATTERY_VOLTS` (12 V), it always goes to the low-battery spot.
+  * Otherwise it goes to the nearer of the 2 normal spots.
+* **Tap X once, then hold:** it goes to the double-tap spot.
+  * A tap is a press shorter than `TAP_MAX_MS` (200 ms). Then press and hold within `TAP_WINDOW_MS` (400 ms).
+  * A tap alone never moves the robot. Because of that, a plain hold waits 200 ms before driving.
+* **Right stick press:** this trip goes to the other side, for when the HIVE is tipped down on our side.
+* **Goes around the HIVE stands and the flowers.** Each obstacle is grown by the robot's size, and the robot detours through 1 or 2 corners if the straight line is blocked. It turns to the spot's heading on the way.
+* **Shoots on its own** (`SHOOT_AT_SPOT`):
+  1. While driving, the flywheel revs to the spot's own rpm (`RED_*_RPM`, not the shot map), and the turret aims at the CELL on the spot's side.
+  2. Once it holds the spot, it waits `FEED_SETTLE_S` (0.15 s) and for the flywheel to reach speed (at most `FEED_SPEED_TIMEOUT_S`, 1 s).
+  3. It feeds until X is let go.
+  4. Letting go of X gives the driver full control again.
+* **The spot rpm were worked out from today's shot map** at each spot's distance to its CELL. They don't follow later shot map changes, so retune them by hand.
+
+  | Spot | Distance | RPM |
+  |---|---|---|
+  | Bottom double-tap | 55.4 in | 3161 |
+  | Bottom 1 | 50.2 in | 3073 |
+  | Bottom 2 | 51.9 in | 3102 |
+  | Bottom low battery | 33.5 in | 2964 |
+  | Top double-tap | 47.7 in | 3054 |
+  | Top 1 | 49.4 in | 3077 |
+  | Top 2 | 45.2 in | 3044 |
+  | Top low battery | 32.8 in | 2979 |
+* **Cancels** on a stick moved past `STICK_CANCEL` (0.3), after `TIMEOUT_S` (4 s) without arriving, or when stuck for `STUCK_TIME_S` (0.5 s). There's no rumble (rumble is only for shooting).
+* All 8 spots are set for red. Blue uses each spot turned half a turn about the field center, with the same rpm.
+
+**Limelight position correction (`Shooter/Vision/LimelightPoseCorrection.java`)**
+* Gently pulls the odometry x and y toward the position the Limelight measures from the AprilTags. That way the distance, and so the flywheel speed, come out right, not just the turret angle. Heading is never changed.
+* Uses MegaTag2 by default (`USE_MEGATAG2`). It works with the turret-mounted camera by using the turret angle at the moment each picture was taken. In the Limelight web page, set the camera's robot-space pose to all 0.
+* Only uses good pictures: enough tags, close enough, recent, robot and turret nearly still, inside the field, and within `MAX_JUMP_IN` (12 in) of odometry.
+* Moves the pose in small steps: `GAIN` 15% of the error, at most `MAX_STEP_IN` (0.75 in), at most every 100 ms.
+* Paused while Pedro holds the robot or auto-drive is running.
+* The **"LL pose calib"** telemetry shows which `FIELD_ROTATION_DEG` fits best.
+* `ENABLED` starts **false**. TeleOp still runs if the Limelight isn't in the robot configuration.
+
+**Still to do:** test both on the robot.
+* Check `FIELD_ROTATION_DEG` with the calib line before turning on `ENABLED`.
+* Check that the spots are reachable and the routes clear the HIVE stands.
+* Fine-tune the spot rpm from real shots.
+
+---
+
 ### December 13, 2026: Odometry and vision fixes after the competition
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Working`
 
@@ -576,6 +626,7 @@ The code for the current robot.
 * **`OdometryReset.java`**: the corner reset pose (D-pad down), with separate Red and Blue values, editable in Panels.
 * **`PoseHandoff.java`**: passes the autonomous's final pose, turret angle and alliance to TeleOp. It's saved every loop and to a file, so it survives the app restarting.
 * **`StartPose.java`**: used by the autonomous programs to write the start pose during INIT and check that the Pinpoint really took it.
+* **`ShootingSpots.java`** (testing): the TeleOp auto-drive shooting spots, their rpm, the X controls, and the field obstacles to drive around. All editable in Panels.
 * **`PanelsDrawing.java`**: draws the robot, turret aim line, target and trail on the Panels Field widget.
 
 ### Maverick/Autos/
@@ -590,7 +641,7 @@ Path files (`.pp.json`) for the [Pedro Pathing visualizer](https://visualizer.pe
 
 ### Maverick/Subsystems/
 Each mechanism has its own class with an `update()` method that is called once per loop, so OpModes only set states (for example `INTAKING`, `FEEDING`) and the subsystem handles the hardware.
-* **`Drive/`**: the mecanum drivetrain and the goBILDA Pinpoint odometry (robot position on the field). `PedroLocalization.java` lets TeleOp take its position from Pedro Pathing's localizer (`PedroPathing_Localization`, on by default).
+* **`Drive/`**: the mecanum drivetrain and the goBILDA Pinpoint odometry (robot position on the field). `PedroLocalization.java` lets TeleOp take its position from Pedro Pathing's localizer (`PedroPathing_Localization`, on by default). `ShootingSpotDrive.java` (testing) plans and drives the trip to a shooting spot when X is held.
 * **`Intake/`**: the intake motor and the flower servo.
 * **`Transfer/`**: the transfer motor and the gate servo that holds balls until the robot shoots.
 * **`Shooter/`**: everything for scoring.
@@ -599,6 +650,7 @@ Each mechanism has its own class with an `update()` method that is called once p
   * `Turret.java` and `TurretRTP.java` aim the turret.
   * `ShooterCalculator.java` works out the turret angle to the target from the robot's position, and the flywheel speed from the shot map (speed by distance).
   * `Vision/Vision.java` uses the Limelight to correct the aim using the AprilTags, centering between the up CELL's middle 2 tags.
+  * `Vision/LimelightPoseCorrection.java` (testing, off by default) uses the Limelight's field position to correct the odometry x and y.
 
 ### Maverick/Tuning/
 OpModes for tuning the robot (they show in the "Tuning" group on the Driver Station).
@@ -638,7 +690,7 @@ TeleOp runs this over and over, many times a second:
 1. **Read sensors once.** All hub data is read in one bulk read (`clearBulkCache`), which makes the loop much faster.
 2. **Update position.** `drive.updatePose()` reads the goBILDA Pinpoint odometry through Pedro Pathing's localizer (or straight from the Pinpoint if `PedroPathing_Localization` is off), so the robot knows where it is on the field.
 3. **Read the controls** and set each subsystem's state (`oneDriverControls()` or `twoDriverControls()`).
-4. **Drive.** Field-centric mecanum drive from the sticks. While A (feed) is held, Pedro Pathing holds the robot in place instead.
+4. **Drive.** Field-centric mecanum drive from the sticks. While A (feed) is held, Pedro Pathing holds the robot in place instead. While X is held, Pedro Pathing drives to a shooting spot, revs, and feeds there (testing, `ShootingSpots`).
 5. **Pick the target.** The robot aims at the CELL on its own half of the field (`AUTO_CELL`). The target position comes from `FieldConstants` for the chosen alliance.
 6. **Vision correction.** If `USE_VISION` is on, the Limelight nudges the aim (see *Aiming* below).
 7. **Update every subsystem:** `shooter.update()`, `intake.update()`, `transfer.update()`.
@@ -656,6 +708,9 @@ TeleOp runs this over and over, many times a second:
 | RT (hold) | Rev up: flywheel to shot speed and turret aims. The controller rumbles when it's at speed |
 | RB (hold) | Fixed shot: like RT, but the flywheel uses the shot map speed for 48 in whatever odometry says, and the turret stays still |
 | A (hold) | Feed: gate opens, then the transfer pushes balls into the flywheel. Pedro Pathing also holds the robot in place |
+| X (hold) | Testing: drive to the best shooting spot on our side, revving to that spot's rpm on the way, then feed until X is let go |
+| Tap X once, then hold | Testing: same, but to the double-tap spot |
+| Right stick press | Testing: the X trip goes to the other side (HIVE tipped down on ours) |
 | Circle (B) | Flower up / down |
 | D-pad right | Flower BLOCKER (a little below up, blocks other robots' shots) / back |
 | D-pad up | Manually toggle the gate |
@@ -692,6 +747,7 @@ The turret aims in two layers:
    * Each frame is matched to where the robot and turret were when the picture was taken, so it keeps correcting while moving.
    * A single reading far from the current correction is ignored, but 3 in a row that agree mean the odometry really moved, and the correction jumps to them.
    * If it's turned off at INIT, the camera isn't even opened, so the robot still runs if the Limelight is unplugged.
+3. **Position correction (testing, `LimelightPoseCorrection.ENABLED`, off by default).** Instead of only nudging the aim, this moves the odometry x and y toward the Limelight's measured field position, so the distance used for the shot map is right too.
    * **Check after changing the camera mount:** with a tag right of the camera's center, "Vision tag tx" must be positive. If it isn't, flip `CAMERA_UPSIDE_DOWN`.
 
 ## The shot map
