@@ -180,6 +180,11 @@ public class ShootingSpotDrive {
         return feeding;
     }
 
+    /** True while driving to the spot (not yet holding it). */
+    public boolean isDriving() {
+        return state == State.DRIVING;
+    }
+
     public boolean isActive() {
         return state == State.DRIVING || state == State.HOLDING;
     }

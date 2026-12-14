@@ -135,7 +135,7 @@ public class Drive {
         double forward = leftStickY; //shape(leftStickY);
         double right = -leftStickX; //shape(-leftStickX);
         double rotate = shape(-rightStickX) * TURN_SCALE;
-        double cap = slowMode ? SLOW_DRIVE_POWER : MAX_DRIVE_POWER;
+        double cap = (slowMode ? SLOW_DRIVE_POWER : MAX_DRIVE_POWER) * BrownoutGuard.driveScale();   // TESTING: brownout guard
 
         if (robotRelative) {
             drive(forward, right, rotate, cap);

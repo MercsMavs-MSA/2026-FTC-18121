@@ -13,7 +13,7 @@ import com.bylazar.field.PanelsField;
  */
 public final class PanelsDrawing {
 
-    public static double ROBOT_RADIUS_IN = 8.0;     // 16 in robot
+    public static double ROBOT_RADIUS_IN = 8.0;     // only for the heading line; the outline uses RobotSize
     public static double TURRET_LINE_IN = 24.0;     // length of the turret aim line
     public static int TRAIL_POINTS = 150;           // how many past poses to keep
     public static double TRAIL_STEP_IN = 1.0;       // only add a trail point after moving this far
@@ -67,12 +67,28 @@ public final class PanelsDrawing {
 
         // robot + heading
         field.setStyle(PanelsField.INSTANCE.getTRANSPARENT(), "#3F51B5", 1.0);
-        field.moveCursor(x, y);
-        field.circle(ROBOT_RADIUS_IN);
+        drawOutline(x, y, headingRad);
         field.moveCursor(x, y);
         field.line(x + ROBOT_RADIUS_IN * Math.cos(headingRad), y + ROBOT_RADIUS_IN * Math.sin(headingRad));
 
         field.update();
+    }
+
+    /** The robot's real outline (RobotSize, flower arm up), turned to its heading. */
+    private static void drawOutline(double x, double y, double h) {
+        double c = Math.cos(h), s = Math.sin(h);
+        double[][] local = {   // {forward, left} of each corner
+                {RobotSize.FRONT_IN, RobotSize.LEFT_IN}, {RobotSize.FRONT_IN, -RobotSize.RIGHT_IN},
+                {-RobotSize.BACK_IN, -RobotSize.RIGHT_IN}, {-RobotSize.BACK_IN, RobotSize.LEFT_IN}};
+        double[] px = new double[4], py = new double[4];
+        for (int i = 0; i < 4; i++) {
+            px[i] = x + local[i][0] * c - local[i][1] * s;
+            py[i] = y + local[i][0] * s + local[i][1] * c;
+        }
+        for (int i = 0; i < 4; i++) {
+            field.moveCursor(px[i], py[i]);
+            field.line(px[(i + 1) % 4], py[(i + 1) % 4]);
+        }
     }
 
     private static void addTrail(double x, double y) {

@@ -20,6 +20,7 @@ import org.firstinspires.ftc.teamcode.Maverick.FieldConstants;
 import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.teamcode.Maverick.StartPose;
 import org.firstinspires.ftc.teamcode.Maverick.PoseHandoff;
+import org.firstinspires.ftc.teamcode.Maverick.RobotSize;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name = "Park_ENTROPY", group = "Autonomous")
@@ -44,7 +45,11 @@ public class Park extends LinearOpMode {
     }
 
     private void buildPoses() {
-        start = allianceAware(RED_START);
+        // TESTING (RobotSize.SIZE_BASED_POSES): the robot's side is against the red wall, so x comes from
+        // the robot's real size; y (where along the wall) is still the typed-in number.
+        double startX = RobotSize.SIZE_BASED_POSES
+                ? RobotSize.againstWall(RobotSize.Wall.X_MIN, RED_START[2]) : RED_START[0];
+        start = allianceAware(new double[]{startX, RED_START[1], RED_START[2]});
         path1 = allianceAware(RED_PATH1);
     }
 

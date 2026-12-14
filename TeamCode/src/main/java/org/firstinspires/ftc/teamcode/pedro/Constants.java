@@ -15,8 +15,22 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.teamcode.Maverick.RobotSize;
 
 public class Constants {
+    // The pod offsets used before RobotSize (inches): X pod left of center, Y pod forward of center.
+    public static final double OLD_X_POD_OFFSET = 2.9461084200641303;
+    public static final double OLD_Y_POD_OFFSET = -2.3304221386045922;
+
+    /**
+     * Puts the pod offsets into localizerConfig: from RobotSize (the robot's real size, from the CAD) when
+     * RobotSize.USE_POD_OFFSETS, else the old ones. Called before anything sets up the Pinpoint.
+     */
+    public static void applyPodOffsets() {
+        localizerConfig.xPodOffset.set(RobotSize.USE_POD_OFFSETS ? RobotSize.X_POD_LEFT_IN : OLD_X_POD_OFFSET);
+        localizerConfig.yPodOffset.set(RobotSize.USE_POD_OFFSETS ? RobotSize.Y_POD_FORWARD_IN : OLD_Y_POD_OFFSET);
+    }
+
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
         c.frontLeftName.set("frontLeftDrive");
         c.frontRightName.set("frontRightDrive");
@@ -30,8 +44,8 @@ public class Constants {
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set("pinpoint");
         c.podType.set(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        c.xPodOffset.set(2.9461084200641303);
-        c.yPodOffset.set(-2.3304221386045922);
+        c.xPodOffset.set(OLD_X_POD_OFFSET);   // replaced by RobotSize at create() when RobotSize.USE_POD_OFFSETS
+        c.yPodOffset.set(OLD_Y_POD_OFFSET);
         c.xPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
         c.yPodDirection.set(GoBildaPinpointDriver.EncoderDirection.REVERSED);
         c.globalDistanceUnit.set(DistanceUnit.INCH);
@@ -72,10 +86,11 @@ public class Constants {
      * (TeleOp right after an auto: the odometry carries on from the auto's live count).
      */
     public static Follower create(HardwareMap h, boolean keepPose) {
+        applyPodOffsets();
         PinpointLocalizer.ResetMode normal = localizerConfig.resetMode.get();
         if (keepPose) localizerConfig.resetMode.set(PinpointLocalizer.ResetMode.NONE);
         try {
-            Mecanum drivetrain = new Mecanum(h, drivetrainConfig);
+            Mecanum drivetrain = new ScaledMecanum(h, drivetrainConfig);   // BrownoutGuard can turn it down
             PinpointLocalizer localizer = new PinpointLocalizer(h, localizerConfig);
             Foresight algorithm = new Foresight(foresightConfig);
             return new Follower(localizer, drivetrain, algorithm);

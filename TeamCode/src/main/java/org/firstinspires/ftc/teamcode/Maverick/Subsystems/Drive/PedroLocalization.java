@@ -65,6 +65,7 @@ public class PedroLocalization {
     }
 
     public static void applyPodSettings(GoBildaPinpointDriver pinpoint, boolean reset) {
+        Constants.applyPodOffsets();   // RobotSize pod offsets (or the old ones)
         PinpointConfig c = Constants.localizerConfig;
         pinpoint.setOffsets(c.xPodOffset.get(), c.yPodOffset.get(), c.offsetUnits.get());
         if (c.ticksPerUnit.get().isPresent()) {

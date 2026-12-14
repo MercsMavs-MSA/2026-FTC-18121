@@ -28,6 +28,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Maverick.FieldConstants;
 import org.firstinspires.ftc.teamcode.Maverick.PoseHandoff;
+import org.firstinspires.ftc.teamcode.Maverick.RobotSize;
 import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.teamcode.Maverick.StartPose;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
@@ -182,7 +183,10 @@ public class Flower_2Tip_auto extends LinearOpMode {
 
     /** Reads the pose settings above, so Panels changes are picked up (called every INIT loop and at START). */
     private void buildPoses() {
-        start   = allianceAware(START_X, START_Y, START_H);
+        // TESTING (RobotSize.SIZE_BASED_POSES): the robot's side is against the audience wall, so START_Y
+        // comes from the robot's real size; START_X (where along the wall) is still the typed-in number.
+        double startY = RobotSize.SIZE_BASED_POSES ? RobotSize.againstWall(RobotSize.Wall.Y_MIN, START_H) : START_Y;
+        start   = allianceAware(START_X, startY, START_H);
         path1   = allianceAware(P1_X, P1_Y, P1_H);
         point2  = allianceAware(P2_X, P2_Y, P2_H);
         point3  = allianceAware(P3_X, P3_Y, P3_H);

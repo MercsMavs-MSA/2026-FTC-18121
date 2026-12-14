@@ -15,6 +15,8 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.ShootingSpotDrive;
+import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.BrownoutGuard;
+import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.WallOdometryFix;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Intake.Intake;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.Shooter;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter.ShooterCalculator;
@@ -47,6 +49,12 @@ import java.util.List;
  *               side (robot is on the side where the HIVE is tipped down). Let go of X or move a stick = cancel.
  *               While driving it revs to the spot's own rpm (ShootingSpots.*_RPM) and the turret aims; once it
  *               holds the spot it feeds until X is let go (ShootingSpots.SHOOT_AT_SPOT).
+
+ * Both schemes (TESTING): the PS4 / PS5 light bar shows the state (ControllerLights): purple = auto-driving,
+ *               green = at speed and aimed, yellow = revving, alliance color = anything else.
+ *               Push the robot flat into a wall (left stick into it, no turning) and the odometry fixes the
+ *               distance from that wall and the heading by itself (WallOdometryFix, RobotSize).
+ *               Battery at 9 V: the drive is turned down for a moment (BrownoutGuard).
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),
@@ -110,6 +118,9 @@ public class Robot extends OpMode {
     private final ShootingSpotDrive spotDrive = new ShootingSpotDrive();   // TESTING: X = drive to a shooting spot
     private boolean spotDriving = false;
     private boolean spotShoot = false, spotFeed = false;   // auto-drive revs / feeds this loop
+    private BrownoutGuard brownout;                                         // TESTING: drive turned down at 9 V
+    private final WallOdometryFix wallFix = new WallOdometryFix();          // TESTING: odometry fix on wall touches
+    private final ControllerLights lights = new ControllerLights();         // TESTING: PS4 / PS5 light bar colors
 
     // ===== Start pose (set during INIT, see init_loop) =====
     private PoseHandoff.Record handoff;      // the auto's saved pose; null = no auto has ever saved one
@@ -149,6 +160,7 @@ public class Robot extends OpMode {
         shooter.useTeleopAngleBias = true;   // TeleOp only: ShooterCalculator.Angle*ShotMap turret biases
         if (USE_VISION) vision = new Vision(hardwareMap);
         llPose = new LimelightPoseCorrection(hardwareMap);   // does nothing to the pose while ENABLED is false
+        brownout = new BrownoutGuard(hardwareMap);
 
         poseWriteTimer.reset();
 
@@ -243,6 +255,7 @@ public class Robot extends OpMode {
             hub.clearBulkCache();
         }
         drive.updatePose();
+        brownout.update();   // TESTING: battery at BrownoutGuard.BROWNOUT_VOLTS -> drive turned down
 
         // shared driver buttons (both schemes)
         // D-pad down: FULL odometry reset. The robot must be sitting in the bottom corner of our alliance's
@@ -260,6 +273,7 @@ public class Robot extends OpMode {
             if (vision != null) vision.reset();   // the old correction was for the old pose
             spotDrive.cancelNow(follower);        // a trip planned from the old pose is wrong now
             llPose.reset();                       // the jump isn't real motion
+            wallFix.reset();
             gamepad1.rumbleBlips(1);
         }
         // Circle (B) on either gamepad toggles the flower
@@ -316,6 +330,18 @@ public class Robot extends OpMode {
         llPose.update(drive, shooter.getTurret().getAngleRad(), shooter.getTurret().getVelocityRadPerSec(),
                 !holdingPosition && !spotDriving);
 
+        // TESTING: wall-touch odometry fix (WallOdometryFix). Pushed flat against a wall: the distance from
+        // that wall (RobotSize) and the heading are known, so those are corrected. Paused while Pedro drives.
+        WallOdometryFix.Fix fix = wallFix.update(gamepad1, drive, ALLIANCE,
+                intake.isFlowerOpen() && !intake.isFlowerBlocking(), !holdingPosition && !spotDriving);
+        if (fix != null) {
+            drive.setPose(new Pose2D(DistanceUnit.INCH, fix.x, fix.y, AngleUnit.DEGREES, fix.headingDeg));
+            follower.setPose(new Pose(fix.x, fix.y, Math.toRadians(fix.headingDeg)));
+            if (vision != null && (fix.movedIn > 1.0 || fix.turnedDeg > 2.0)) vision.reset();   // re-learn the aim
+            llPose.reset();    // the jump isn't real motion
+            wallFix.reset();
+        }
+
         // Pick the CELL for our half of the field, but never in the middle of a shot.
         if (AUTO_CELL && !shooting) setCell(cellForHalf(drive.getY()));
 
@@ -337,6 +363,9 @@ public class Robot extends OpMode {
         }
         shooter.update();
         updateReadyRumble();
+        // TESTING: light bar (ControllerLights): purple auto-driving, green ready, yellow revving, else alliance
+        lights.update(gamepad1, gamepad2, ALLIANCE, spotDrive.isDriving(), shooter.isShooting(),
+                shooter.isFlywheelAtThreshold() && (shooter.isTurretAimed() || shooter.fixedShot));
         intake.update();
         transfer.update();
 
@@ -356,6 +385,8 @@ public class Robot extends OpMode {
         if (USE_VISION && vision != null) vision.addTelemetry(telemetry);
         else telemetry.addData("Vision", "OFF (Robot.USE_VISION)");
         llPose.addTelemetry(telemetry);
+        brownout.addTelemetry(telemetry);
+        wallFix.addTelemetry(telemetry);
         spotDrive.addTelemetry(telemetry, drive, ALLIANCE);
         // Panels Field widget: robot, turret aim line, aim target, trail
         // Save the live pose every loop: a TeleOp restarted mid-match carries on from here (PoseHandoff)

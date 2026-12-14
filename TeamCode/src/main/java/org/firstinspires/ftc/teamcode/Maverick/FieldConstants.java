@@ -74,6 +74,12 @@ public final class FieldConstants {
     }
 
     public static double testStartX(Alliance a) { return a == Alliance.RED ? RED_TEST_START_X : 2 * FIELD_CENTER - RED_TEST_START_X; }
-    public static double testStartY(Alliance a) { return a == Alliance.RED ? RED_TEST_START_Y : 2 * FIELD_CENTER - RED_TEST_START_Y; }
+    public static double testStartY(Alliance a) {
+        // TESTING (RobotSize.SIZE_BASED_POSES): the robot's side is against the audience wall, so y comes
+        // from the robot's real size instead of the typed-in number.
+        double red = RobotSize.SIZE_BASED_POSES
+                ? RobotSize.againstWall(RobotSize.Wall.Y_MIN, RED_TEST_START_DEG) : RED_TEST_START_Y;
+        return a == Alliance.RED ? red : 2 * FIELD_CENTER - red;
+    }
     public static double testStartDeg(Alliance a) { return a == Alliance.RED ? RED_TEST_START_DEG : RED_TEST_START_DEG + 180.0; }
 }
