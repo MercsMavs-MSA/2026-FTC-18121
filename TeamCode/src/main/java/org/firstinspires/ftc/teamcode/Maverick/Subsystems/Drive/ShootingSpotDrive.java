@@ -29,7 +29,9 @@ public class ShootingSpotDrive {
     private final ElapsedTime clock = new ElapsedTime();
     private final ElapsedTime tripTimer = new ElapsedTime();
     private final ElapsedTime slowTimer = new ElapsedTime();
-    private double lastPressS = -1e9;
+    private double pressStartS = 0, lastTapReleaseS = -1e9;
+    private boolean pending = false;    // drive button down, not yet held long enough to start
+    private boolean tapArmed = false;   // this press came right after a tap
     private boolean lastDriveHeld = false, lastOtherHeld = false;
     private boolean doubleTap = false;
     private boolean otherSide = false;
@@ -72,9 +74,24 @@ public class ShootingSpotDrive {
             if (state == State.DRIVING || state == State.HOLDING) start(drive, follower, alliance);   // re-plan
         }
 
-        if (drivePressed) {
-            doubleTap = now - lastPressS <= ShootingSpots.DOUBLE_TAP_MS / 1000.0;
-            lastPressS = now;
+        // Tap X once, then hold = double-tap spot. Just hold = normal spot. The drive starts once the
+        // button has been held TAP_MAX_MS, so a tap never moves the robot.
+        if (drivePressed && !isActive() && state != State.CANCELLED) {
+            pending = true;
+            pressStartS = now;
+            tapArmed = now - lastTapReleaseS <= ShootingSpots.TAP_WINDOW_MS / 1000.0;
+            status = tapArmed ? "X: tap seen, keep holding for the double-tap spot" : "X: hold to drive";
+        }
+        if (pending && !driveHeld) {            // let go before the drive started: that was a tap
+            pending = false;
+            lastTapReleaseS = tapArmed ? -1e9 : now;   // a 2nd tap doesn't chain
+            status = tapArmed ? "idle" : "X: tapped, now press and hold for the double-tap spot";
+            return false;
+        }
+        if (pending && now - pressStartS >= ShootingSpots.TAP_MAX_MS / 1000.0) {
+            pending = false;
+            doubleTap = tapArmed;
+            lastTapReleaseS = -1e9;
             lockedVolts = smoothVolts;   // the battery reading is locked for this trip
             start(drive, follower, alliance);
         }
@@ -116,7 +133,8 @@ public class ShootingSpotDrive {
                 if (!driveHeld) { state = State.IDLE; otherSide = false; }
                 return false;
             default:
-                if (!status.startsWith("CANCELLED") && !status.startsWith("NO ROUTE")) status = "idle";
+                boolean tapWaiting = pending || now - lastTapReleaseS <= ShootingSpots.TAP_WINDOW_MS / 1000.0;
+                if (!tapWaiting && !status.startsWith("CANCELLED") && !status.startsWith("NO ROUTE")) status = "idle";
                 return false;
         }
     }
@@ -127,6 +145,7 @@ public class ShootingSpotDrive {
 
     /** Stop auto-driving right away (e.g. the OpMode stops or the pose is reset). */
     public void cancelNow(Follower follower) {
+        pending = false;
         if (isActive()) cancel(follower, "CANCELLED");
     }
 

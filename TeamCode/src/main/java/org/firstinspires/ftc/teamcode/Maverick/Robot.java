@@ -43,7 +43,7 @@ import java.util.List;
 
  * Both schemes (TESTING, ShootingSpots / ShootingSpotDrive, all editable in Panels):
  *               X (hold) = Pedro drives to the best shooting spot on our side and holds it while X is held.
- *               X double-tap, then hold = the double-tap spot. Right stick press = this trip goes to the OTHER
+ *               Tap X once, then hold = the double-tap spot. Right stick press = this trip goes to the OTHER
  *               side (robot is on the side where the HIVE is tipped down). Let go of X or move a stick = cancel.
 
  * TWO_DRIVER = true (driver + operator)

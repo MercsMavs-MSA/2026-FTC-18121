@@ -11,12 +11,13 @@ import com.qualcomm.robotcore.hardware.Gamepad;
  *
  * CONTROLS (driver, gamepad 1; buttons below):
  *   X (hold)                    drive to the best normal spot on our side, then hold it while X is held
- *   X double-tap, then hold     drive to the DOUBLE-TAP spot instead
+ *   X tap once, then hold       drive to the DOUBLE-TAP spot instead (tap = shorter than TAP_MAX_MS; then
+ *                               press and hold within TAP_WINDOW_MS of letting go)
  *   Right stick press           this trip goes to the OTHER side (the robot is on the side where the HIVE is
  *                               tipped DOWN). Press before or while holding X; it clears when X is released.
  *   Let go of X / move a stick  cancel: back to normal driving
  *
- * WHICH SPOT: double-tap -> the double-tap spot. Otherwise battery under LOW_BATTERY_VOLTS -> the low-battery
+ * WHICH SPOT: tap then hold -> the double-tap spot. Otherwise battery under LOW_BATTERY_VOLTS -> the low-battery
  * spot, always. Otherwise the nearer of the 2 normal spots. Side: the robot's own half (y below / above
  * SIDE_SPLIT_Y), or the other half after a right stick press.
  *
@@ -37,7 +38,9 @@ public class ShootingSpots {
     }
     public static Button DRIVE_BUTTON = Button.X;                       // hold = drive to a spot
     public static Button OTHER_SIDE_BUTTON = Button.RIGHT_STICK_BUTTON; // press = this trip goes to the other side
-    public static double DOUBLE_TAP_MS = 300.0;                         // 2nd press within this = double-tap
+    public static double TAP_MAX_MS = 200.0;      // a press shorter than this is a TAP. Holding longer starts the
+                                                  // drive (so the robot waits this long after X before moving)
+    public static double TAP_WINDOW_MS = 400.0;   // after a tap, press and hold within this = the double-tap spot
 
     // ===== RED BOTTOM side spots (heading 90) =====
     public static double RED_BOTTOM_DOUBLE_X = 82.9699738903394,   RED_BOTTOM_DOUBLE_Y = 8.18472584856397,   RED_BOTTOM_DOUBLE_DEG = 90;
