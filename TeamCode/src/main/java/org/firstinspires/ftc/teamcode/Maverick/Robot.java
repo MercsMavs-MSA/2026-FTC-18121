@@ -45,6 +45,8 @@ import java.util.List;
  *               X (hold) = Pedro drives to the best shooting spot on our side and holds it while X is held.
  *               Tap X once, then hold = the double-tap spot. Right stick press = this trip goes to the OTHER
  *               side (robot is on the side where the HIVE is tipped down). Let go of X or move a stick = cancel.
+ *               While driving it revs to the spot's own rpm (ShootingSpots.*_RPM) and the turret aims; once it
+ *               holds the spot it feeds until X is let go (ShootingSpots.SHOOT_AT_SPOT).
 
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),
@@ -107,6 +109,7 @@ public class Robot extends OpMode {
     private Pose holdPose = new Pose(0, 0, 0);
     private final ShootingSpotDrive spotDrive = new ShootingSpotDrive();   // TESTING: X = drive to a shooting spot
     private boolean spotDriving = false;
+    private boolean spotShoot = false, spotFeed = false;   // auto-drive revs / feeds this loop
 
     // ===== Start pose (set during INIT, see init_loop) =====
     private PoseHandoff.Record handoff;      // the auto's saved pose; null = no auto has ever saved one
@@ -256,6 +259,15 @@ public class Robot extends OpMode {
             setCell(hiveState == FieldConstants.HiveState.A ? FieldConstants.HiveState.B : FieldConstants.HiveState.A);
         }
 
+        // TESTING: X = auto-drive to a shooting spot (ShootingSpotDrive). While it drives / holds the spot it
+        // owns the drivetrain, revs the flywheel to the spot's rpm, and feeds once it holds the spot.
+        boolean wasSpotDriving = spotDriving;
+        spotDriving = spotDrive.update(gamepad1, drive, follower, ALLIANCE, shooter.getFlywheel().getBatteryVolts());
+        spotShoot = spotDriving && spotDrive.wantsShooter();
+        spotFeed = spotShoot && spotDrive.wantsFeed(shooter.isFlywheelAtThreshold());
+        shooter.overrideRpm = spotShoot ? spotDrive.spotRpm() : Double.NaN;
+        if (spotShoot) setCell(cellForHalf(spotDrive.goalY()));   // aim at the CELL on the spot's side
+
         // intake / transfer / shooter; returns true while shooting
         boolean shooting = TWO_DRIVER ? twoDriverControls() : oneDriverControls();
 
@@ -263,10 +275,6 @@ public class Robot extends OpMode {
         // can't be pushed (or drift) off its spot while shooting. Same button(s) that feed: gamepad 1 A in the
         // one-driver scheme, either gamepad's A in the two-driver scheme.
         boolean holdRequested = gamepad1.a || (TWO_DRIVER && gamepad2.a);
-        // TESTING: X = auto-drive to a shooting spot (ShootingSpotDrive). While it drives / holds the spot it
-        // owns the drivetrain; A still feeds, it just doesn't start a second hold.
-        boolean wasSpotDriving = spotDriving;
-        spotDriving = spotDrive.update(gamepad1, drive, follower, ALLIANCE, shooter.getFlywheel().getBatteryVolts());
         if (spotDriving) {
             if (!wasSpotDriving) {
                 holdingPosition = false;   // the auto-drive replaces any A hold
@@ -392,8 +400,8 @@ public class Robot extends OpMode {
         }
         boolean fixedShot = gamepad2.right_bumper || gamepad1.right_bumper;   // RB: fixed 48 in speed, no odometry
         shooter.fixedShot = fixedShot;
-        boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5 || fixedShot;
-        boolean feedHeld = gamepad2.a || gamepad1.a;
+        boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5 || fixedShot || spotShoot;
+        boolean feedHeld = gamepad2.a || gamepad1.a || spotFeed;
 
         // ===== DRIVER & OPERATOR INTAKE / OUTTAKE =====
         boolean intakeHeld = gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5;
@@ -434,7 +442,11 @@ public class Robot extends OpMode {
         boolean fixedShot = gamepad1.right_bumper;   // RB: fixed 48 in speed, no odometry
         shooter.fixedShot = fixedShot;
 
-        if (gamepad1.left_bumper) {
+        if (spotFeed) {
+            robotState = RobotState.FEEDING;     // auto-drive: holding the spot, feed until X is let go
+        } else if (spotShoot) {
+            robotState = RobotState.SPIN_UP;     // auto-drive: rev to the spot rpm on the way
+        } else if (gamepad1.left_bumper) {
             robotState = RobotState.OUTTAKING;
         } else if (gamepad1.a) {
             robotState = RobotState.FEEDING;
@@ -474,7 +486,7 @@ public class Robot extends OpMode {
                 break;
         }
 
-        controlStatus = robotState + (fixedShot ? " (FIXED SHOT)" : "");
+        controlStatus = robotState + (spotShoot ? " (AUTO-DRIVE SPOT)" : fixedShot ? " (FIXED SHOT)" : "");
         return robotState == RobotState.SPIN_UP || robotState == RobotState.FEEDING;
     }
 

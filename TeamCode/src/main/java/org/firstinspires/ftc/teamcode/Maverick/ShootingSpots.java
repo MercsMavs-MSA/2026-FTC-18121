@@ -17,6 +17,10 @@ import com.qualcomm.robotcore.hardware.Gamepad;
  *                               tipped DOWN). Press before or while holding X; it clears when X is released.
  *   Let go of X / move a stick  cancel: back to normal driving
  *
+ * SHOOTING (SHOOT_AT_SPOT): the flywheel revs up to the spot's own rpm (the *_RPM below, NOT the shot map) as
+ * soon as the trip starts, and the turret aims. Once the robot is holding the spot (and the flywheel is at
+ * speed, see FEED_*), it feeds until X is let go. Letting go of X stops everything: full driver control.
+ *
  * WHICH SPOT: tap then hold -> the double-tap spot. Otherwise battery under LOW_BATTERY_VOLTS -> the low-battery
  * spot, always. Otherwise the nearer of the 2 normal spots. Side: the robot's own half (y below / above
  * SIDE_SPLIT_Y), or the other half after a right stick press.
@@ -41,6 +45,23 @@ public class ShootingSpots {
     public static double TAP_MAX_MS = 200.0;      // a press shorter than this is a TAP. Holding longer starts the
                                                   // drive (so the robot waits this long after X before moving)
     public static double TAP_WINDOW_MS = 400.0;   // after a tap, press and hold within this = the double-tap spot
+
+    // ===== Shooting at the spot =====
+    public static boolean SHOOT_AT_SPOT = true;       // false = only drive and hold, no rev / feed
+    public static double FEED_SETTLE_S = 0.15;        // after arriving, wait this long before feeding
+    public static boolean FEED_WAIT_FOR_SPEED = true; // also wait for the flywheel to reach the spot rpm...
+    public static double FEED_SPEED_TIMEOUT_S = 1.0;  // ...but feed anyway after this long holding the spot
+
+    // ===== Spot rpm (true wheel rpm). Worked out from the shot map as it is now (modifiers 265 / 160 / 110,
+    //       top-close trim +20) at each spot's distance to its CELL. Same for blue (mirrored). =====
+    public static double RED_BOTTOM_DOUBLE_RPM = 3161;    // 55.4 in
+    public static double RED_BOTTOM_1_RPM = 3073;         // 50.2 in
+    public static double RED_BOTTOM_2_RPM = 3102;         // 51.9 in
+    public static double RED_BOTTOM_LOW_BATT_RPM = 2964;  // 33.5 in
+    public static double RED_TOP_DOUBLE_RPM = 3054;       // 47.7 in
+    public static double RED_TOP_1_RPM = 3077;            // 49.4 in
+    public static double RED_TOP_2_RPM = 3044;            // 45.2 in
+    public static double RED_TOP_LOW_BATT_RPM = 2979;     // 32.8 in
 
     // ===== RED BOTTOM side spots (heading 90) =====
     public static double RED_BOTTOM_DOUBLE_X = 82.9699738903394,   RED_BOTTOM_DOUBLE_Y = 8.18472584856397,   RED_BOTTOM_DOUBLE_DEG = 90;
@@ -108,30 +129,30 @@ public class ShootingSpots {
 
     public enum Kind { DOUBLE_TAP, NORMAL_1, NORMAL_2, LOW_BATTERY }
 
-    /** A spot in RED coordinates: {x, y, heading deg}. */
+    /** A spot in RED coordinates: {x, y, heading deg, rpm}. */
     public static double[] redSpot(boolean top, Kind k) {
         if (top) {
             switch (k) {
-                case DOUBLE_TAP: return new double[]{RED_TOP_DOUBLE_X, RED_TOP_DOUBLE_Y, RED_TOP_DOUBLE_DEG};
-                case NORMAL_1: return new double[]{RED_TOP_1_X, RED_TOP_1_Y, RED_TOP_1_DEG};
-                case NORMAL_2: return new double[]{RED_TOP_2_X, RED_TOP_2_Y, RED_TOP_2_DEG};
-                default: return new double[]{RED_TOP_LOW_BATT_X, RED_TOP_LOW_BATT_Y, RED_TOP_LOW_BATT_DEG};
+                case DOUBLE_TAP: return new double[]{RED_TOP_DOUBLE_X, RED_TOP_DOUBLE_Y, RED_TOP_DOUBLE_DEG, RED_TOP_DOUBLE_RPM};
+                case NORMAL_1: return new double[]{RED_TOP_1_X, RED_TOP_1_Y, RED_TOP_1_DEG, RED_TOP_1_RPM};
+                case NORMAL_2: return new double[]{RED_TOP_2_X, RED_TOP_2_Y, RED_TOP_2_DEG, RED_TOP_2_RPM};
+                default: return new double[]{RED_TOP_LOW_BATT_X, RED_TOP_LOW_BATT_Y, RED_TOP_LOW_BATT_DEG, RED_TOP_LOW_BATT_RPM};
             }
         }
         switch (k) {
-            case DOUBLE_TAP: return new double[]{RED_BOTTOM_DOUBLE_X, RED_BOTTOM_DOUBLE_Y, RED_BOTTOM_DOUBLE_DEG};
-            case NORMAL_1: return new double[]{RED_BOTTOM_1_X, RED_BOTTOM_1_Y, RED_BOTTOM_1_DEG};
-            case NORMAL_2: return new double[]{RED_BOTTOM_2_X, RED_BOTTOM_2_Y, RED_BOTTOM_2_DEG};
-            default: return new double[]{RED_BOTTOM_LOW_BATT_X, RED_BOTTOM_LOW_BATT_Y, RED_BOTTOM_LOW_BATT_DEG};
+            case DOUBLE_TAP: return new double[]{RED_BOTTOM_DOUBLE_X, RED_BOTTOM_DOUBLE_Y, RED_BOTTOM_DOUBLE_DEG, RED_BOTTOM_DOUBLE_RPM};
+            case NORMAL_1: return new double[]{RED_BOTTOM_1_X, RED_BOTTOM_1_Y, RED_BOTTOM_1_DEG, RED_BOTTOM_1_RPM};
+            case NORMAL_2: return new double[]{RED_BOTTOM_2_X, RED_BOTTOM_2_Y, RED_BOTTOM_2_DEG, RED_BOTTOM_2_RPM};
+            default: return new double[]{RED_BOTTOM_LOW_BATT_X, RED_BOTTOM_LOW_BATT_Y, RED_BOTTOM_LOW_BATT_DEG, RED_BOTTOM_LOW_BATT_RPM};
         }
     }
 
-    /** The spot for this alliance: {x, y, heading rad}. Blue = red turned half a turn. */
+    /** The spot for this alliance: {x, y, heading rad, rpm}. Blue = red turned half a turn (same rpm). */
     public static double[] spot(FieldConstants.Alliance a, boolean redTop, Kind k) {
         double[] r = redSpot(redTop, k);
-        if (a == FieldConstants.Alliance.RED) return new double[]{r[0], r[1], Math.toRadians(r[2])};
+        if (a == FieldConstants.Alliance.RED) return new double[]{r[0], r[1], Math.toRadians(r[2]), r[3]};
         return new double[]{2 * FieldConstants.FIELD_CENTER - r[0], 2 * FieldConstants.FIELD_CENTER - r[1],
-                Math.toRadians(r[2] + 180.0)};
+                Math.toRadians(r[2] + 180.0), r[3]};
     }
 
     /** Obstacle boxes {minX, maxX, minY, maxY}, NOT grown. */

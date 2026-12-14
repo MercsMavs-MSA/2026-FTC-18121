@@ -66,6 +66,8 @@ public class Shooter {
     public ShooterState shooterState = ShooterState.STOW;
     public boolean farShot = false;     // false = CLOSE_RPM (default), true = FAR_RPM
     public boolean fixedShot = false;   // true = FIXED_SHOT_DISTANCE_IN's shot map speed (TeleOp sets it while RB is held)
+    // TeleOp auto-drive (ShootingSpots): an exact rpm for the spot, used instead of the shot map. NaN = off.
+    public double overrideRpm = Double.NaN;
     private double fixedTurretRad = Double.NaN;   // turret angle grabbed when fixedShot turned on (NaN = not holding)
 
     public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
@@ -205,6 +207,7 @@ public class Shooter {
 
     /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
     public double shotRpm() {
+        if (!Double.isNaN(overrideRpm)) return overrideRpm;
         if (!Double.isNaN(lockedRpm)) return lockedRpm;
         if (fixedShot) return fixedShotRpm();
         if (USE_SHOT_MAP && rpmShot != null) return rpmShot.rpm + topCloseTrimRpm;
@@ -293,7 +296,9 @@ public class Shooter {
             telemetry.addData("Shot", "not calculated yet");
             return;
         }
-        if (fixedShot) {
+        if (!Double.isNaN(overrideRpm)) {
+            telemetry.addData("Shot speed", "SPOT (auto-drive)  %.0f rpm, not the shot map", shotRpm());
+        } else if (fixedShot) {
             telemetry.addData("Shot speed", "FIXED (RB)  %.0f rpm = shot map at %.0f in", shotRpm(), FIXED_SHOT_DISTANCE_IN);
             telemetry.addData("Turret (FIXED)", Double.isNaN(fixedTurretRad) ? "tracking the goal"
                     : String.format("held at %.1f deg", Math.toDegrees(fixedTurretRad)));

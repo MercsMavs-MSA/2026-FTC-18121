@@ -40,6 +40,9 @@ public class ShootingSpotDrive {
 
     private Pose goal = null;
     private String goalName = "-";
+    private double goalRpm = Double.NaN;            // this trip's flywheel rpm (ShootingSpots.*_RPM)
+    private final ElapsedTime holdTimer = new ElapsedTime();   // time since arriving
+    private boolean feeding = false;                // latched once feeding starts, until X is let go
     private String route = "-";
     private String status = "idle";
 
@@ -112,6 +115,8 @@ public class ShootingSpotDrive {
                     if ((dist <= ShootingSpots.ARRIVE_IN && turnDeg <= ShootingSpots.ARRIVE_DEG) || follower.atParametricEnd()) {
                         follower.hold(goal);
                         state = State.HOLDING;
+                        holdTimer.reset();
+                        feeding = false;
                         status = "HOLDING " + goalName;
                     } else if (tripTimer.seconds() > ShootingSpots.TIMEOUT_S) {
                         cancel(follower, String.format("CANCELLED: timeout (%.1f in left)", dist));
@@ -139,6 +144,36 @@ public class ShootingSpotDrive {
         }
     }
 
+    /** True while the trip should have the flywheel revved to spotRpm() and the turret aiming. */
+    public boolean wantsShooter() {
+        return ShootingSpots.SHOOT_AT_SPOT && isActive();
+    }
+
+    /** This trip's flywheel rpm (only meaningful while wantsShooter()). */
+    public double spotRpm() {
+        return goalRpm;
+    }
+
+    /** The spot's y (Pedro), so the caller can aim at that side's CELL. NaN when not active. */
+    public double goalY() {
+        return isActive() && goal != null ? goal.y() : Double.NaN;
+    }
+
+    /**
+     * True while the balls should be fed: holding the spot, settled, and the flywheel at speed (or waited
+     * FEED_SPEED_TIMEOUT_S). Once it starts it keeps feeding until X is let go.
+     */
+    public boolean wantsFeed(boolean flywheelAtSpeed) {
+        if (!wantsShooter() || state != State.HOLDING) { feeding = false; return false; }
+        if (!feeding) {
+            double t = holdTimer.seconds();
+            boolean speedOk = !ShootingSpots.FEED_WAIT_FOR_SPEED || flywheelAtSpeed || t >= ShootingSpots.FEED_SPEED_TIMEOUT_S;
+            if (t >= ShootingSpots.FEED_SETTLE_S && speedOk) feeding = true;
+        }
+        if (feeding) status = "FEEDING at " + goalName;
+        return feeding;
+    }
+
     public boolean isActive() {
         return state == State.DRIVING || state == State.HOLDING;
     }
@@ -156,6 +191,8 @@ public class ShootingSpotDrive {
                 otherSide ? " (OTHER SIDE: right stick)" : " (own side)",
                 Double.isNaN(smoothVolts) ? 0.0 : smoothVolts, ShootingSpots.LOW_BATTERY_VOLTS);
         telemetry.addData("Auto-drive route", route);
+        telemetry.addData("Auto-drive shot", !ShootingSpots.SHOOT_AT_SPOT ? "OFF (ShootingSpots.SHOOT_AT_SPOT)"
+                : isActive() ? String.format("%.0f rpm%s", goalRpm, feeding ? ", FEEDING" : "") : "-");
     }
 
     // ===== trip =====
@@ -176,6 +213,8 @@ public class ShootingSpotDrive {
         }
         double[] s = ShootingSpots.spot(alliance, redTop, kind);
         goal = new Pose(s[0], s[1], s[2]);
+        goalRpm = s[3];
+        feeding = false;
         goalName = (redTop ? "TOP " : "BOTTOM ") + kind;
 
         Pose startPose = new Pose(drive.getX(), drive.getY(), drive.getHeadingRad());
