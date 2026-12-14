@@ -17,6 +17,29 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 13, 2026: Testing branch: TeleOp keeps the autonomous's live odometry
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** make TeleOp always start from where the odometry pods actually measured the robot to be during the autonomous, not from a saved or planned number.
+
+**The problem:** the autonomous already saved its live pod reading every loop. But when TeleOp started, Pedro and `Drive` both reset the Pinpoint to 0,0,0, then wrote the autonomous's last saved pose back in. Any movement after that last save was lost.
+
+**Live odometry handoff (`PoseHandoff.java`, `Robot.java`, `pedro/Constants.java`, `Drive.java`)**
+* **TeleOp no longer resets the Pinpoint after an autonomous.** The Pinpoint keeps counting from the autonomous's start right through TeleOp (`Constants.create(hardwareMap, keepPose)`, `Drive(hardwareMap, keepPose)`). The autonomous programs and other OpModes still reset as before.
+* **It checks the count is real.** In INIT, TeleOp compares the Pinpoint's live pose with the autonomous's last saved pose:
+  * Within `MATCH_IN` (6 in) and `MATCH_DEG` (15°): the live pose is used exactly as it is. Telemetry shows **"Odometry source: LIVE"**.
+  * Otherwise the Pinpoint must have lost power or been reset, so the autonomous's last live pose is written in. Telemetry shows **"SAVED"**.
+* **The autonomous's pose is always used** if it was saved in the last `MAX_AGE_S` (300 s). The old "already used by a TeleOp" rule is gone. Y in INIT still switches to the test start pose.
+* **TeleOp saves its own live pose every loop.** A TeleOp restarted mid-match carries on from it within `TELEOP_RESUME_S` (60 s). After that, a practice run starts from the test pose.
+
+**Drive to a shooting spot: feed only when aimed**
+* The auto-drive now also waits for the turret to be aimed (`ShooterCalculator.isAimed`) before feeding. Turn it off with `FEED_WAIT_FOR_AIM`. It feeds anyway after `FEED_AIM_TIMEOUT_S` (1 s), so it can't get stuck.
+* Telemetry shows what it's waiting for: speed, aim, or both.
+
+**Still to do:** run an autonomous, then INIT TeleOp. Check that it says **LIVE** and that the pose matches where the robot really sits.
+
+---
+
 ### December 13, 2026: Testing branch: drive to a shooting spot and Limelight position correction
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
 
@@ -624,7 +647,7 @@ The code for the current robot.
 * **`Robot.java`**: the TeleOp, **"18121 Maverick TeleOp"**. It creates every subsystem and maps the gamepad controls to them. It has a one-driver mode and a driver + operator mode (`TWO_DRIVER`), and picks the alliance (X = blue, B = red) in INIT.
 * **`FieldConstants.java`**: field positions for BIOBUZZ (start poses, aim points, CELLs, AprilTag IDs) in Pedro Pathing coordinates, so poses carry straight from the autonomous into TeleOp. Blue positions are the red ones turned half a turn about the field center.
 * **`OdometryReset.java`**: the corner reset pose (D-pad down), with separate Red and Blue values, editable in Panels.
-* **`PoseHandoff.java`**: passes the autonomous's final pose, turret angle and alliance to TeleOp. It's saved every loop and to a file, so it survives the app restarting.
+* **`PoseHandoff.java`**: passes the autonomous's live pose, turret angle and alliance to TeleOp. It's saved every loop and to a file, so it survives the app restarting. TeleOp keeps the Pinpoint's live count from the autonomous when it can, and saves its own pose every loop for a mid-match restart.
 * **`StartPose.java`**: used by the autonomous programs to write the start pose during INIT and check that the Pinpoint really took it.
 * **`ShootingSpots.java`** (testing): the TeleOp auto-drive shooting spots, their rpm, the X controls, and the field obstacles to drive around. All editable in Panels.
 * **`PanelsDrawing.java`**: draws the robot, turret aim line, target and trail on the Panels Field widget.
@@ -696,7 +719,9 @@ TeleOp runs this over and over, many times a second:
 7. **Update every subsystem:** `shooter.update()`, `intake.update()`, `transfer.update()`.
 8. **Telemetry** to the Driver Station, FTC Dashboard and Panels.
 
-**Before START (INIT),** TeleOp picks its start pose: the autonomous's saved pose if one is fresh (`PoseHandoff`), or the test start pose. It writes that pose into the Pinpoint and shows "Odometry: SET" once it reads back.
+**Before START (INIT),** TeleOp picks its start pose:
+* **After an autonomous** (`PoseHandoff`): it doesn't reset the Pinpoint, so the odometry keeps the autonomous's live count ("Odometry source: LIVE"). If the Pinpoint was reset or lost power, the autonomous's last saved pose is written in instead ("SAVED").
+* **Otherwise:** the test start pose is written into the Pinpoint, and telemetry shows "Odometry: SET" once it reads back.
 
 ### TeleOp controls (one-driver mode, `TWO_DRIVER` = false)
 
@@ -792,7 +817,7 @@ All positions use the **Pedro Pathing field frame**:
 
 Because the autonomous and TeleOp use the same frame, the autonomous can hand its final position straight to TeleOp:
 * Every loop, the autonomous saves the pose, turret angle and alliance with `PoseHandoff`. It also goes into a file on the Control Hub, so it survives an app restart or a stopped OpMode.
-* TeleOp loads it in INIT if it's fresh, so TeleOp knows exactly where the robot is and aims correctly from the first second. Y in INIT switches to the test start pose instead.
+* TeleOp doesn't reset the Pinpoint after an autonomous, so the odometry keeps counting from the autonomous's start. The saved pose is only a check, and a backup if the Pinpoint lost its count. TeleOp knows exactly where the robot is and aims correctly from the first second. Y in INIT switches to the test start pose instead.
 
 Blue is red turned half a turn around the field center, (x, y, h) → (144 − x, 144 − y, h + 180°). So every position, path and target only has to be written once, for red.
 
