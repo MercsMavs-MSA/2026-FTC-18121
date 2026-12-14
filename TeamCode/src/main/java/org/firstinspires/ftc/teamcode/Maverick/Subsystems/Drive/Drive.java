@@ -173,7 +173,10 @@ public class Drive {
         pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
         pinpoint.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.REVERSED,
                 GoBildaPinpointDriver.EncoderDirection.REVERSED);
-        // Resets pose to 0,0,0 and recalibrates the IMU: the robot must be still during init
-        pinpoint.resetPosAndIMU();
+        // Recalibrates the IMU only (the robot must be still during init). It does NOT zero the pose any more:
+        // the Pinpoint keeps tracking from the auto into TeleOp, so the auto's exact pose is still there.
+        // (resetPosAndIMU zeroed it, and if TeleOp's write of the handoff pose didn't stick, TeleOp ran
+        // from 0, 0, 0.) Every OpMode that uses Drive sets its own start pose.
+        pinpoint.recalibrateIMU();
     }
 }

@@ -31,6 +31,9 @@ import java.util.List;
  * Both schemes: D-pad right on either gamepad puts the flower arm in BLOCKER (Intake.FLOWER_BLOCKER_POSITION,
  *               a little below up, to block other robots' shots); press again to go back to up / down.
  *               B while in BLOCKER leaves it and flips up / down as usual.
+ * Both schemes: D-pad left on either gamepad puts the flower arm in LIFT (Intake.FLOWER_LIFT_POSITION,
+ *               slightly past CLOSED, to free it when it's stuck over the wall); press again to go back.
+ *               B leaves LIFT the same way as BLOCKER.
  * Both schemes: holding RT, the controller vibrates once the flywheel is within 200 rpm of target,
  *               until the feed button (A / Cross) is pressed.
  * Both schemes: while the feed button (A / Cross) is held, Pedro holds the robot in place (no driving).
@@ -42,8 +45,9 @@ import java.util.List;
  * TWO_DRIVER = true (driver + operator)
  *   DRIVER (gamepad 1):   sticks drive, LT intake, LB outtake, D-pad down reset odometry (in the GARDEN corner),
  *                         right stick press switch CELL (only when AUTO_CELL is false).
- *                         INIT: X = blue, B = red, Y = start from the auto's pose / the test pose
- *                         (the start pose is set during INIT; see PoseHandoff for when the auto's pose is used).
+ *                         INIT: X = blue, B = red, Y = start from the auto's pose / the Park end pose
+ *                         (the start pose is set during INIT; the auto's pose is only used when USE_AUTO_POSE
+ *                         is true, see PoseHandoff. Off for now: always the end of the Park_ENTROPY auto).
  *   OPERATOR (gamepad 2): RT (hold) rev up: flywheel to speed + turret aims,
  *                         Y toggle the gate open / closed,
  *                         A feed: the transfer and intake push only while A is held, so tap it to feed a little at a time,
@@ -82,6 +86,10 @@ public class Robot extends OpMode {
     // so the robot also runs with the camera unplugged or missing from the configuration.
     public static boolean USE_VISION = true;
 
+    // AUTO POSE TRANSFER (PoseHandoff): true = start from the pose the auto saved. OFF for now: TeleOp always
+    // starts at the END of the Park_ENTROPY auto (FieldConstants.RED_TELEOP_START_*, mirrored for blue).
+    public static boolean USE_AUTO_POSE = false;
+
     // Pedro frame: field center is (72, 72). Overwritten every loop while USE_FIELD_TARGET is true.
     public static double TARGET_X = FieldConstants.FIELD_CENTER;
     public static double TARGET_Y = FieldConstants.FIELD_CENTER;
@@ -104,6 +112,11 @@ public class Robot extends OpMode {
     private boolean startPoseSet = false;    // the Pinpoint reads back the chosen start pose
     private final ElapsedTime poseWriteTimer = new ElapsedTime();
     private static final double POSE_SET_TOL_IN = 0.5, POSE_SET_TOL_DEG = 1.0;
+    // Auto pose: the Pinpoint keeps tracking from the auto into TeleOp (nothing resets it), so if it still
+    // reads within this of the auto's saved pose, its own reading is kept: it's the exact odometry, including
+    // any nudge after the auto's last save. Further off (Pinpoint power-cycled, ...) the saved pose is written.
+    public static double AUTO_POSE_TRUST_IN = 6.0, AUTO_POSE_TRUST_DEG = 10.0;
+    private double startPoseErrIn = Double.NaN, startPoseErrDeg = Double.NaN;   // Pinpoint vs chosen pose, for telemetry
 
     private RobotState robotState = RobotState.IDLE;   // one-driver scheme only
     private FieldConstants.HiveState hiveState = FieldConstants.HiveState.A;   // picked by field half (AUTO_CELL) or Back
@@ -128,7 +141,7 @@ public class Robot extends OpMode {
 
         // Auto -> TeleOp handoff (PoseHandoff): use the auto's pose if an auto saved it recently and no TeleOp
         // has started from it yet. Read from the file if the app restarted since the auto (statics wiped).
-        handoff = PoseHandoff.load();
+        handoff = USE_AUTO_POSE ? PoseHandoff.load() : null;   // off: always the Park end pose
         useAutoPose = handoff != null && handoff.isFresh();
         if (useAutoPose) ALLIANCE = handoff.alliance;   // same alliance as the auto (X / B still change it)
         poseWriteTimer.reset();
@@ -153,24 +166,32 @@ public class Robot extends OpMode {
                 telemetry.addData("WARNING", "the auto ran as %s, TeleOp is set to %s", handoff.alliance, ALLIANCE);
             }
         } else {
-            telemetry.addData("Start pose", "TEST START%s",
-                    handoff == null ? " (no auto pose saved)"
+            telemetry.addData("Start pose", "PARK END (%.1f, %.1f, %.0f deg)%s",
+                    FieldConstants.teleopStartX(ALLIANCE), FieldConstants.teleopStartY(ALLIANCE),
+                    FieldConstants.teleopStartDeg(ALLIANCE),
+                    !USE_AUTO_POSE ? "  (auto pose transfer OFF: USE_AUTO_POSE)"
+                            : handoff == null ? " (no auto pose saved)"
                             : handoff.isFresh() ? " (auto pose turned off with Y)   Y = use the auto's pose"
                             : " (auto pose not used: " + handoff.staleReason() + ")   Y = use it anyway");
         }
-        telemetry.addData("Odometry", startPoseSet ? "SET"
-                : drive.isOdometryReady() ? "setting..." : "Pinpoint " + drive.odometryStatus() + ": waiting");
+        if (handoff != null) {
+            telemetry.addData("Auto pose saved", "x %.1f  y %.1f  h %.1f deg  (%s)", handoff.xIn, handoff.yIn,
+                    Math.toDegrees(handoff.headingRad), handoff.alliance);
+        }
+        telemetry.addData("Odometry", "%s | Pinpoint %s | off by %.1f in, %.1f deg",
+                startPoseSet ? "SET" : drive.isOdometryReady() ? "setting..." : "waiting",
+                drive.odometryStatus(), startPoseErrIn, startPoseErrDeg);
         drive.addTelemetry(telemetry);
         telemetry.update();
     }
 
-    /** The start pose picked in INIT: the auto's saved pose, or the test start pose for ALLIANCE. */
+    /** The start pose picked in INIT: the auto's saved pose, or the end of the Park auto for ALLIANCE. */
     private Pose2D chosenStartPose() {
         if (useAutoPose) {
             return new Pose2D(DistanceUnit.INCH, handoff.xIn, handoff.yIn, AngleUnit.RADIANS, handoff.headingRad);
         }
-        return new Pose2D(DistanceUnit.INCH, FieldConstants.testStartX(ALLIANCE), FieldConstants.testStartY(ALLIANCE),
-                AngleUnit.DEGREES, FieldConstants.testStartDeg(ALLIANCE));
+        return new Pose2D(DistanceUnit.INCH, FieldConstants.teleopStartX(ALLIANCE), FieldConstants.teleopStartY(ALLIANCE),
+                AngleUnit.DEGREES, FieldConstants.teleopStartDeg(ALLIANCE));
     }
 
     /**
@@ -184,8 +205,12 @@ public class Robot extends OpMode {
         double errIn = Math.hypot(drive.getX() - want.getX(DistanceUnit.INCH), drive.getY() - want.getY(DistanceUnit.INCH));
         double errDeg = Math.abs(Math.toDegrees(AngleUnit.normalizeRadians(
                 drive.getHeadingRad() - want.getHeading(AngleUnit.RADIANS))));
+        startPoseErrIn = errIn;
+        startPoseErrDeg = errDeg;
         boolean ready = drive.isOdometryReady();
-        boolean matches = ready && errIn <= POSE_SET_TOL_IN && errDeg <= POSE_SET_TOL_DEG;
+        double tolIn = useAutoPose ? AUTO_POSE_TRUST_IN : POSE_SET_TOL_IN;
+        double tolDeg = useAutoPose ? AUTO_POSE_TRUST_DEG : POSE_SET_TOL_DEG;
+        boolean matches = ready && errIn <= tolIn && errDeg <= tolDeg;
         if (!matches && (force || (ready && poseWriteTimer.milliseconds() >= 100))) {
             drive.setPose(want);
             follower.setPose(new Pose(want.getX(DistanceUnit.INCH), want.getY(DistanceUnit.INCH),
@@ -199,7 +224,7 @@ public class Robot extends OpMode {
     public void start() {
         // Normally already set in INIT; this only writes if START came before it read back.
         applyStartPose(true);
-        PoseHandoff.markUsed();   // the next TeleOp run won't take the auto's pose automatically
+        if (USE_AUTO_POSE) PoseHandoff.markUsed();   // the next TeleOp run won't take the auto's pose automatically
         drive.setDriverForward(FieldConstants.driverForwardRad(ALLIANCE));
         follower.setPose(new Pose(drive.getX(), drive.getY(), drive.getHeadingRad()));
         shooter.getTurret().zeroAt(useAutoPose ? handoff.turretRad : 0.0);   // test start: turret at home
@@ -238,6 +263,9 @@ public class Robot extends OpMode {
         // D-pad right on either gamepad: flower arm into BLOCKER (a little below up, blocks other robots'
         // shots), or back to where it was
         if (gamepad1.dpadRightWasPressed() || gamepad2.dpadRightWasPressed()) intake.toggleFlowerBlocker();
+        // D-pad left on either gamepad: flower arm into LIFT (slightly past CLOSED, frees it when it's stuck
+        // over the wall), or back to where it was
+        if (gamepad1.dpadLeftWasPressed() || gamepad2.dpadLeftWasPressed()) intake.toggleFlowerLift();
         if (gamepad1.rightStickButtonWasPressed() && !AUTO_CELL) {
             setCell(hiveState == FieldConstants.HiveState.A ? FieldConstants.HiveState.B : FieldConstants.HiveState.A);
         }

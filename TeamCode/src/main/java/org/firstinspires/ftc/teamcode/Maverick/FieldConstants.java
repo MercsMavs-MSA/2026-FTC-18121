@@ -83,4 +83,12 @@ public final class FieldConstants {
     public static double testStartX(Alliance a) { return a == Alliance.RED ? RED_TEST_START_X : 2 * FIELD_CENTER - RED_TEST_START_X; }
     public static double testStartY(Alliance a) { return a == Alliance.RED ? RED_TEST_START_Y : 2 * FIELD_CENTER - RED_TEST_START_Y; }
     public static double testStartDeg(Alliance a) { return a == Alliance.RED ? RED_TEST_START_DEG : RED_TEST_START_DEG + 180.0; }
+
+    // ---------------- TeleOp start pose (when the auto pose transfer is off: Robot.USE_AUTO_POSE) ----------------
+    // The END of the Park_ENTROPY auto (its point "path1"). TeleOp assumes the robot is sitting there.
+    public static final double RED_TELEOP_START_X = 10.9258, RED_TELEOP_START_Y = 101.4502, RED_TELEOP_START_DEG = 90.0;
+
+    public static double teleopStartX(Alliance a) { return a == Alliance.RED ? RED_TELEOP_START_X : 2 * FIELD_CENTER - RED_TELEOP_START_X; }
+    public static double teleopStartY(Alliance a) { return a == Alliance.RED ? RED_TELEOP_START_Y : 2 * FIELD_CENTER - RED_TELEOP_START_Y; }
+    public static double teleopStartDeg(Alliance a) { return a == Alliance.RED ? RED_TELEOP_START_DEG : RED_TELEOP_START_DEG + 180.0; }
 }
