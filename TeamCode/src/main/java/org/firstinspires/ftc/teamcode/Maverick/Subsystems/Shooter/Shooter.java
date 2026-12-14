@@ -264,6 +264,11 @@ public class Shooter {
         flywheel.stop();
     }
 
+    /** True when the turret is close enough to the goal for the ball to go in (ShooterCalculator.isAimed). */
+    public boolean isTurretAimed() {
+        return calculatedShot != null && ShooterCalculator.isAimed(calculatedShot, turret.getAngleRad());
+    }
+
     public boolean isFlywheelAtThreshold() {
         return flywheel.atSpeed();
     }

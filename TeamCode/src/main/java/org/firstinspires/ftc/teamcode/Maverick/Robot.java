@@ -264,7 +264,7 @@ public class Robot extends OpMode {
         boolean wasSpotDriving = spotDriving;
         spotDriving = spotDrive.update(gamepad1, drive, follower, ALLIANCE, shooter.getFlywheel().getBatteryVolts());
         spotShoot = spotDriving && spotDrive.wantsShooter();
-        spotFeed = spotShoot && spotDrive.wantsFeed(shooter.isFlywheelAtThreshold());
+        spotFeed = spotShoot && spotDrive.wantsFeed(shooter.isFlywheelAtThreshold(), shooter.isTurretAimed());
         shooter.overrideRpm = spotShoot ? spotDrive.spotRpm() : Double.NaN;
         if (spotShoot) setCell(cellForHalf(spotDrive.goalY()));   // aim at the CELL on the spot's side
 

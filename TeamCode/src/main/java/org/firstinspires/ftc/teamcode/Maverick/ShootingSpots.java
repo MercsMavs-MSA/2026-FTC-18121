@@ -19,7 +19,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
  *
  * SHOOTING (SHOOT_AT_SPOT): the flywheel revs up to the spot's own rpm (the *_RPM below, NOT the shot map) as
  * soon as the trip starts, and the turret aims. Once the robot is holding the spot (and the flywheel is at
- * speed, see FEED_*), it feeds until X is let go. Letting go of X stops everything: full driver control.
+ * speed and the turret aimed, see FEED_*), it feeds until X is let go. Letting go of X stops everything: full driver control.
  *
  * WHICH SPOT: tap then hold -> the double-tap spot. Otherwise battery under LOW_BATTERY_VOLTS -> the low-battery
  * spot, always. Otherwise the nearer of the 2 normal spots. Side: the robot's own half (y below / above
@@ -51,6 +51,8 @@ public class ShootingSpots {
     public static double FEED_SETTLE_S = 0.15;        // after arriving, wait this long before feeding
     public static boolean FEED_WAIT_FOR_SPEED = true; // also wait for the flywheel to reach the spot rpm...
     public static double FEED_SPEED_TIMEOUT_S = 1.0;  // ...but feed anyway after this long holding the spot
+    public static boolean FEED_WAIT_FOR_AIM = true;   // also wait for the turret to be aimed (ShooterCalculator.isAimed)...
+    public static double FEED_AIM_TIMEOUT_S = 1.0;    // ...but feed anyway after this long holding the spot
 
     // ===== Spot rpm (true wheel rpm). Worked out from the shot map as it is now (modifiers 265 / 160 / 110,
     //       top-close trim +20) at each spot's distance to its CELL. Same for blue (mirrored). =====

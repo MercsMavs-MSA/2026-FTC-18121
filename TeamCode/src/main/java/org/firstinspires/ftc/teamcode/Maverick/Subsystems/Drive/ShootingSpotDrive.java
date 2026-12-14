@@ -160,15 +160,21 @@ public class ShootingSpotDrive {
     }
 
     /**
-     * True while the balls should be fed: holding the spot, settled, and the flywheel at speed (or waited
-     * FEED_SPEED_TIMEOUT_S). Once it starts it keeps feeding until X is let go.
+     * True while the balls should be fed: holding the spot, settled, the flywheel at speed (or waited
+     * FEED_SPEED_TIMEOUT_S) and the turret aimed (or waited FEED_AIM_TIMEOUT_S). Once it starts it keeps
+     * feeding until X is let go.
      */
-    public boolean wantsFeed(boolean flywheelAtSpeed) {
+    public boolean wantsFeed(boolean flywheelAtSpeed, boolean turretAimed) {
         if (!wantsShooter() || state != State.HOLDING) { feeding = false; return false; }
         if (!feeding) {
             double t = holdTimer.seconds();
             boolean speedOk = !ShootingSpots.FEED_WAIT_FOR_SPEED || flywheelAtSpeed || t >= ShootingSpots.FEED_SPEED_TIMEOUT_S;
-            if (t >= ShootingSpots.FEED_SETTLE_S && speedOk) feeding = true;
+            boolean aimOk = !ShootingSpots.FEED_WAIT_FOR_AIM || turretAimed || t >= ShootingSpots.FEED_AIM_TIMEOUT_S;
+            if (t >= ShootingSpots.FEED_SETTLE_S && speedOk && aimOk) {
+                feeding = true;
+            } else if (t >= ShootingSpots.FEED_SETTLE_S) {
+                status = "HOLDING " + goalName + ", waiting for " + (!speedOk && !aimOk ? "speed + aim" : !speedOk ? "speed" : "aim");
+            }
         }
         if (feeding) status = "FEEDING at " + goalName;
         return feeding;
