@@ -21,6 +21,7 @@ import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.teamcode.Maverick.StartPose;
 import org.firstinspires.ftc.teamcode.Maverick.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Maverick.RobotSize;
+import org.firstinspires.ftc.teamcode.Maverick.BatteryTracker;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 @Autonomous(name = "Park_ENTROPY", group = "Autonomous")
@@ -65,6 +66,7 @@ public class Park extends LinearOpMode {
         Scheduler.reset();
         follower = Constants.create(hardwareMap);
         startPoseSetter = new StartPose(hardwareMap, follower);
+        BatteryTracker battery = new BatteryTracker(hardwareMap, "Park");   // TESTING: battery log
 
         // ===== INIT: pick alliance (X = blue, B = red); the start pose is set and checked here =====
         while (opModeInInit()) {
@@ -76,6 +78,8 @@ public class Park extends LinearOpMode {
             telemetry.addData("Alliance", "%s   (X = blue, B = red)", alliance);
             telemetry.addData("Start pose", "(%.1f, %.1f, %.0f deg)", start.x(), start.y(), Math.toDegrees(start.heading()));
             telemetry.addData("Odometry", startPoseSetter.status());
+            battery.initLoop(gamepad1);   // D-pad left / right = battery number
+            battery.addInitTelemetry(telemetry);
             telemetry.update();
         }
         if (isStopRequested()) return;
@@ -90,6 +94,7 @@ public class Park extends LinearOpMode {
             telemetry.addData("Odometry", startPoseSetter.status());
             telemetry.update();
         }
+        battery.start();
         schedule(autoRoutine());
 
         while (opModeIsActive()) {
@@ -107,8 +112,11 @@ public class Park extends LinearOpMode {
                 telemetry.addData("Path number", follower.pathIndex());
             }
 
+            battery.update(Double.NaN);
+            battery.addTelemetry(telemetry);
             telemetry.update();
         }
+        battery.stop();
         saveHandoff(true);   // final save, written to the file now
     }
 

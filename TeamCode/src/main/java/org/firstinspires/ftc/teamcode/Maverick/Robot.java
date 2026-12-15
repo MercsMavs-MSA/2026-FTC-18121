@@ -119,6 +119,7 @@ public class Robot extends OpMode {
     private boolean spotDriving = false;
     private boolean spotShoot = false, spotFeed = false;   // auto-drive revs / feeds this loop
     private BrownoutGuard brownout;                                         // TESTING: drive turned down at 9 V
+    private BatteryTracker battery;                                         // TESTING: battery log + live graph
     private final WallOdometryFix wallFix = new WallOdometryFix();          // TESTING: odometry fix on wall touches
     private final ControllerLights lights = new ControllerLights();         // TESTING: PS4 / PS5 light bar colors
 
@@ -161,6 +162,7 @@ public class Robot extends OpMode {
         if (USE_VISION) vision = new Vision(hardwareMap);
         llPose = new LimelightPoseCorrection(hardwareMap);   // does nothing to the pose while ENABLED is false
         brownout = new BrownoutGuard(hardwareMap);
+        battery = new BatteryTracker(hardwareMap, "TeleOp");
 
         poseWriteTimer.reset();
 
@@ -195,6 +197,8 @@ public class Robot extends OpMode {
         telemetry.addData("Odometry", startPoseSet ? "SET"
                 : drive.isOdometryReady() ? "setting..." : "Pinpoint " + drive.odometryStatus() + ": waiting");
         drive.addTelemetry(telemetry);
+        battery.initLoop(gamepad1);            // TESTING: D-pad left / right = battery number
+        battery.addInitTelemetry(telemetry);
         telemetry.update();
     }
 
@@ -239,6 +243,7 @@ public class Robot extends OpMode {
     public void start() {
         // Normally already set in INIT; this only writes if START came before it read back.
         applyStartPose(true);
+        battery.start();
         drive.setDriverForward(FieldConstants.driverForwardRad(ALLIANCE));
         follower.setPose(new Pose(drive.getX(), drive.getY(), drive.getHeadingRad()));
         shooter.getTurret().zeroAt(useAutoPose ? handoff.turretRad : 0.0);   // test start: turret at home
@@ -247,6 +252,8 @@ public class Robot extends OpMode {
         gamepad1.bWasPressed();   // discard the INIT "B = red" press so it doesn't toggle the flower
         gamepad2.bWasPressed();
         gamepad1.aWasPressed();   // discard the A press from connecting the gamepad (Start + A) so it doesn't reset heading
+        gamepad1.dpadRightWasPressed();   // discard INIT battery-number presses so they don't toggle the flower blocker
+        gamepad1.dpadLeftWasPressed();
     }
 
     @Override
@@ -256,6 +263,7 @@ public class Robot extends OpMode {
         }
         drive.updatePose();
         brownout.update();   // TESTING: battery at BrownoutGuard.BROWNOUT_VOLTS -> drive turned down
+        battery.update(brownout.getVolts());   // TESTING: battery log (same reading as the guard)
 
         // shared driver buttons (both schemes)
         // D-pad down: FULL odometry reset. The robot must be sitting in the bottom corner of our alliance's
@@ -386,6 +394,7 @@ public class Robot extends OpMode {
         else telemetry.addData("Vision", "OFF (Robot.USE_VISION)");
         llPose.addTelemetry(telemetry);
         brownout.addTelemetry(telemetry);
+        battery.addTelemetry(telemetry);   // "Battery V" / "Battery lowest V": graph them in Panels
         wallFix.addTelemetry(telemetry);
         spotDrive.addTelemetry(telemetry, drive, ALLIANCE);
         // Panels Field widget: robot, turret aim line, aim target, trail
@@ -569,6 +578,7 @@ public class Robot extends OpMode {
 
     @Override
     public void stop() {
+        battery.stop();   // TESTING: appends this run to battery_log.csv
         PoseHandoff.saveTeleop(drive.getX(), drive.getY(), drive.getHeadingRad(),
                 shooter.getTurret().getAngleRad(), ALLIANCE, true);   // written to the file now
         shooter.stop();

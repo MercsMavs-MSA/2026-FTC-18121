@@ -29,6 +29,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 import org.firstinspires.ftc.teamcode.Maverick.FieldConstants;
 import org.firstinspires.ftc.teamcode.Maverick.PoseHandoff;
 import org.firstinspires.ftc.teamcode.Maverick.RobotSize;
+import org.firstinspires.ftc.teamcode.Maverick.BatteryTracker;
 import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.teamcode.Maverick.StartPose;
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
@@ -163,6 +164,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
     private Follower follower;
     private List<LynxModule> hubs;
     private StartPose startPoseSetter;   // puts the start pose into the Pinpoint and checks it stuck
+    private BatteryTracker battery;      // TESTING: battery log
     private Drive drive;
     private Intake intake;
     private Transfer transfer;
@@ -359,6 +361,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         if (Robot.USE_VISION) vision = new Vision(hardwareMap);
 
         follower = Constants.create(hardwareMap);
+        battery = new BatteryTracker(hardwareMap, "Flower_2Tip_auto");   // TESTING: battery log
         startPoseSetter = new StartPose(hardwareMap, follower);
 
         // ===== INIT: pick alliance (X = blue, B = red), same as TeleOp =====
@@ -374,6 +377,8 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     start.x(), start.y(), Math.toDegrees(start.heading()));
             telemetry.addData("Odometry", startPoseSetter.status());
             telemetry.addData("Status", "Ready - press START");
+            battery.initLoop(gamepad1);   // D-pad left / right = battery number
+            battery.addInitTelemetry(telemetry);
             PanelsDrawing.draw(start.x(), start.y(), start.heading(), Double.NaN, Double.NaN, Double.NaN);   // start pose
             telemetry.update();
         }
@@ -389,6 +394,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         shooter.getTurret().zeroAt(0.0);
         normalFlywheelBias = shooter.flywheelBias;   // trims are added to these
         normalTurretBias = shooter.turretBias;
+        battery.start();
         intake.start();
         transfer.start();
         flowerUp();   // lift flower servo arm first so it moves out of the way before turret aims
@@ -461,8 +467,11 @@ public class Flower_2Tip_auto extends LinearOpMode {
                     flowerClear ? follower.pose().heading() + shooter.getTurret().getAngleRad()
                             + ShooterCalculator.turretZeroOffsetRad() : Double.NaN,
                     lastAimX, lastAimY);
+            battery.update(Double.NaN);
+            battery.addTelemetry(telemetry);
             telemetry.update();
         }
+        battery.stop();
 
         PoseHandoff.saveNow(follower.pose().x(), follower.pose().y(), follower.pose().heading(),
                 shooter.getTurret().getAngleRad(), ALLIANCE);   // final save, written to the file now

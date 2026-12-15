@@ -279,6 +279,15 @@ public class ShootingSpotDrive {
 
     // ===== path =====
 
+    /**
+     * A Pedro path from start to goal that goes around the field obstacles (ShootingSpots), turning to the
+     * goal's heading on the way, or null if there is no route. Used by the tuning OpMode too.
+     */
+    public static Path routePath(Pose start, Pose goal) {
+        List<double[]> pts = plan(start.x(), start.y(), goal.x(), goal.y());
+        return pts == null ? null : buildPath(start, pts, goal);
+    }
+
     /** Lines through the waypoints; the heading turns from the start heading to the goal's, by distance. */
     private static Path buildPath(Pose start, List<double[]> pts, Pose goal) {
         double total = 0;

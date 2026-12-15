@@ -83,6 +83,9 @@ public class BrownoutGuard {
         // between the two thresholds: hold where it is
     }
 
+    /** The last battery reading (volts), NaN before the first. */
+    public double getVolts() { return volts; }
+
     /** Drive power multiplier, 0..1. 1.0 when the guard is off, not guarding, or not being updated (autos). */
     public static double driveScale() {
         if (System.currentTimeMillis() - lastUpdateMs > STALE_MS) return 1.0;

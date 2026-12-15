@@ -29,6 +29,12 @@ public class Constants {
     public static void applyPodOffsets() {
         localizerConfig.xPodOffset.set(RobotSize.USE_POD_OFFSETS ? RobotSize.X_POD_LEFT_IN : OLD_X_POD_OFFSET);
         localizerConfig.yPodOffset.set(RobotSize.USE_POD_OFFSETS ? RobotSize.Y_POD_FORWARD_IN : OLD_Y_POD_OFFSET);
+        if (RobotSize.POD_TICKS_PER_MM > 0) {   // tuned pod resolution; 0 = the pod type's default
+            localizerConfig.ticksPerUnit.set(java.util.OptionalDouble.of(RobotSize.POD_TICKS_PER_MM));
+            localizerConfig.encoderResolutionUnit.set(DistanceUnit.MM);
+        } else {
+            localizerConfig.ticksPerUnit.set(java.util.OptionalDouble.empty());
+        }
     }
 
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {

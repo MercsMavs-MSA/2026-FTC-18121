@@ -35,6 +35,15 @@ public class RobotSize {
     public static boolean USE_POD_OFFSETS = true;     // false = the old values in pedro/Constants
     public static double X_POD_LEFT_IN = 3.764;
     public static double Y_POD_FORWARD_IN = -3.240;
+    // Pod resolution (encoder ticks per mm of pod travel, both pods). 0 = the goBILDA 4-bar pod default
+    // (GOBILDA_4_BAR_TICKS_PER_MM). Set from the tuning OpMode's distance test if the pods count short / long.
+    public static double POD_TICKS_PER_MM = 0.0;
+    public static final double GOBILDA_4_BAR_TICKS_PER_MM = 19.89436789;
+
+    /** The pod resolution in use (ticks per mm). */
+    public static double podTicksPerMm() {
+        return POD_TICKS_PER_MM > 0 ? POD_TICKS_PER_MM : GOBILDA_4_BAR_TICKS_PER_MM;
+    }
 
     // ===== Poses against the walls =====
     // true = the wall-side coordinate of each start pose and of the corner reset is worked out from the size
