@@ -26,6 +26,10 @@ public class Transfer {
     public static double TRANSFER_MAX_POWER = 1.0;
     public static double TRANSFER_REVERSE_POWER = -1.0;
     public static double INTAKING_POWER = 0.75;   // transfer power while intaking (was TRANSFER_MAX_POWER * 0.75)
+    // false: while only intaking, the feed wheels (the 2.5 in wheels right before the shooter, transferMotor)
+    // stay OFF; the intake motor alone brings the balls in. They run only when feeding / outtaking.
+    // true: the old way, they run at INTAKING_POWER (or the auto's setIntakePower) while intaking.
+    public static boolean FEED_WHEELS_WHILE_INTAKING = false;
 
     public static double GATE_CLOSED_POSITION = 0.185;
     public static double GATE_OPEN_POSITION = 0.26;
@@ -143,7 +147,8 @@ public class Transfer {
         boolean open;
         switch (state) {
             case INTAKING:
-                power = Double.isNaN(intakePowerOverride) ? INTAKING_POWER : intakePowerOverride;
+                power = !FEED_WHEELS_WHILE_INTAKING ? 0.0   // feed wheels off while only intaking
+                        : Double.isNaN(intakePowerOverride) ? INTAKING_POWER : intakePowerOverride;
                 open = false;              // intaking stacks the balls against the closed gate
                 gateToggledOpen = false;   // and cancels the operator's toggle: it stays closed afterwards
                 break;
