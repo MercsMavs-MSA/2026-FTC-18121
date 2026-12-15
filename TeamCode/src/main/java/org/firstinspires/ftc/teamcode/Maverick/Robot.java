@@ -35,8 +35,11 @@ import java.util.List;
  * Both schemes: D-pad right on either gamepad puts the flower arm in BLOCKER (Intake.FLOWER_BLOCKER_POSITION,
  *               a little below up, to block other robots' shots); press again to go back to up / down.
  *               B while in BLOCKER leaves it and flips up / down as usual.
- * Both schemes: holding RT, the controller vibrates once the flywheel is within 200 rpm of target,
- *               until the feed button (A / Cross) is pressed.
+ * Both schemes: AUTO SHOOT (Robot.AUTO_SHOOT): hold A (Cross) to shoot. It revs the flywheel and aims; once
+ *               the flywheel is within AUTO_SHOOT_RPM (40) of target and the turret is aimed, it feeds by
+ *               itself until A is let go. RT only revs (spin up early, then hold A). The controller vibrates
+ *               while balls are actually being shot.
+ *               AUTO_SHOOT = false: rev with RT, it vibrates when at speed, A feeds at once (the old way).
  * Both schemes: while the feed button (A / Cross) is held, Pedro holds the robot in place (no driving).
  * Both schemes: RB (hold) = FIXED SHOT: like RT, but the flywheel runs at the shot map's speed for
  *               Shooter.FIXED_SHOT_DISTANCE_IN (48 in), whatever odometry says. Hold RB + A to feed at that speed.
@@ -63,15 +66,15 @@ import java.util.List;
  *                         (the start pose is set during INIT; see PoseHandoff for when the auto's pose is used).
  *   OPERATOR (gamepad 2): RT (hold) rev up: flywheel to speed + turret aims,
  *                         Y toggle the gate open / closed,
- *                         A feed: the transfer and intake push only while A is held, so tap it to feed a little at a time,
+ *                         A (hold) shoot: revs, then feeds by itself once at speed; let go = stops (AUTO SHOOT),
  *                         Back switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR).
  * The gate opens only on the operator's Y. Driver intake / outtake closes it (and it stays closed), so
  * In-taking always stacks balls against the gate. While the operator holds "A" the intake runs too, and the
  * driver's LT / LB don't change anything (the gate stays open).
 
  * TWO_DRIVER = false (old one-driver scheme, everything on gamepad 1)
- *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) feed: opens the gate, backs off, then
- *   feeds (same sequence as the autos), D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset odometry (GARDEN corner),
+ *   sticks drive, LT intake, LB outtake, RT (hold) spin up, A (hold) shoot: revs, then once at speed opens
+ *   the gate and feeds (same sequence as the autos) until A is let go, D-pad up manual gate toggle, Back CLOSE / FAR, D-pad down reset odometry (GARDEN corner),
  *   right stick press switch CELL (only when AUTO_CELL is false).
  */
 @TeleOp(name = "18121 Maverick TeleOp", group = "Robot")
@@ -302,6 +305,9 @@ public class Robot extends OpMode {
         shooter.overrideRpm = spotShoot ? spotDrive.spotRpm() : Double.NaN;
         if (spotShoot) setCell(cellForHalf(spotDrive.goalY()));   // aim at the CELL on the spot's side
 
+        // AUTO SHOOT: holding A revs, then feeds by itself once the flywheel is at speed (and aimed)
+        updateAutoShoot();
+
         // intake / transfer / shooter; returns true while shooting
         boolean shooting = TWO_DRIVER ? twoDriverControls() : oneDriverControls();
 
@@ -381,8 +387,9 @@ public class Robot extends OpMode {
                 AUTO_CELL ? "auto: by field half" : "manual: right stick switches");
         telemetry.addData("Controls", TWO_DRIVER ? "driver + operator" : "one driver");
         telemetry.addData("Status", controlStatus);
-        telemetry.addData("Flywheel ready", shooter.readyToFire()
-                ? (TWO_DRIVER ? "YES: open gate (Y), tap A to feed" : "YES: hold A to feed") : "no");
+        telemetry.addData("Flywheel ready", autoFeed ? "AUTO SHOOTING (let go of A to stop)"
+                : shooter.readyToFire() ? "YES: hold A to shoot"
+                : AUTO_SHOOT ? "no (hold A: revs, then shoots by itself once at speed)" : "no");
         drive.addTelemetry(telemetry);
         // Corner reset setup: in the corner with good odometry, these are the numbers to type into OdometryReset
         telemetry.addData("Corner reset: copy these", OdometryReset.copyLine(ALLIANCE,
@@ -409,10 +416,46 @@ public class Robot extends OpMode {
 
     private String controlStatus = "";
 
-    // ===== READY RUMBLE =====
-    // While RT (rev up) is held, once the flywheel is within READY_RUMBLE_RPM of its target the controller
-    // holding RT vibrates until the feed button (A / Cross) is pressed. It won't buzz again until RT is
-    // released and pressed again, so it doesn't go off between shots.
+    // ===== AUTO SHOOT =====
+    // Hold A (Cross) to shoot: the flywheel revs and the turret aims (RB + A = fixed shot). Once the flywheel
+    // has been within AUTO_SHOOT_RPM of its target (and the turret aimed, unless it's a fixed shot) for
+    // AUTO_SHOOT_SETTLE_MS, it feeds by itself: gate opens, transfer + intake push. It keeps feeding for the
+    // rest of that hold (the rpm dips with every ball, so it doesn't stop between balls). Let go of A =
+    // feeding stops at once. RT still only revs (spin up early, then hold A). Pedro holds the robot still
+    // for the whole A hold, as before. AUTO_SHOOT = false: back to the old way (A feeds at once).
+    public static boolean AUTO_SHOOT = true;
+    public static double AUTO_SHOOT_RPM = 40.0;           // same band the autos wait for (Flower_2Tip_auto.READY_RPM)
+    public static double AUTO_SHOOT_SETTLE_MS = 100.0;    // must stay in the band this long, so one noisy reading can't fire it
+    public static boolean AUTO_SHOOT_NEEDS_AIM = true;    // also wait for the turret to be aimed (fixed shot never waits)
+    private boolean autoFeed = false;                     // AUTO SHOOT is feeding this loop
+    private final ElapsedTime autoReadyTimer = new ElapsedTime();   // time the flywheel has been in the band
+
+    private void updateAutoShoot() {
+        boolean aHeld = gamepad1.a || (TWO_DRIVER && gamepad2.a);
+        if (!AUTO_SHOOT || !aHeld || spotDriving) {
+            autoFeed = false;          // let go (or the X auto-drive owns feeding): stop at once
+            autoReadyTimer.reset();
+            return;
+        }
+        if (autoFeed) return;          // already shooting: keep going until A is let go
+
+        // isShooting(): the shooter was already told to rev last loop, so the target is the shot rpm,
+        // not the idle roll (the flywheel sitting at the idle speed must not count as "at speed")
+        double target = shooter.getFlywheel().getTargetRpm();
+        boolean inBand = shooter.isShooting() && target > 0
+                && Math.abs(target - shooter.getFlywheel().getRpm()) <= AUTO_SHOOT_RPM;
+        boolean aimed = !AUTO_SHOOT_NEEDS_AIM || shooter.fixedShot || shooter.isTurretAimed();
+        if (!(inBand && aimed)) {
+            autoReadyTimer.reset();
+            return;
+        }
+        if (autoReadyTimer.milliseconds() >= AUTO_SHOOT_SETTLE_MS) autoFeed = true;
+    }
+
+    // ===== RUMBLE =====
+    // The controller vibrates while balls are actually being pushed into the flywheel (gate open, transfer
+    // feeding), whether it was AUTO SHOOT, A or the X auto-drive. With AUTO_SHOOT off, it also vibrates once
+    // the flywheel is within READY_RUMBLE_RPM while RT is held, until A is pressed (the old "ready" buzz).
     public static double READY_RUMBLE_RPM = 40.0;
     private boolean rumbleDone = false;   // fed (or rumbled and fed) during this RT hold
     private boolean rumbling1 = false, rumbling2 = false;
@@ -425,12 +468,20 @@ public class Robot extends OpMode {
         if (!rt1 && !rt2) rumbleDone = false;   // RT released: re-arm for the next rev up
         if (feed) rumbleDone = true;
 
+        // actually shooting: the gate is open and the transfer is past its wait, pushing balls in
+        Transfer.State ts = transfer.getState();
+        boolean shootingNow = (ts == Transfer.State.FEEDING || ts == Transfer.State.TAP_FEED)
+                && transfer.isFeedReady();
+        if (shootingNow) rumbleDone = true;   // fed this hold: no ready buzz after the shooting stops
+
         double target = shooter.getFlywheel().getTargetRpm();
         boolean nearSpeed = target > 0
                 && Math.abs(target - shooter.getFlywheel().getRpm()) <= READY_RUMBLE_RPM;
-        // once it has started, keep rumbling until feed (even if the rpm wobbles out of the band)
-        boolean want1 = rt1 && !rumbleDone && (nearSpeed || rumbling1);
-        boolean want2 = rt2 && !rumbleDone && (nearSpeed || rumbling2);
+        // old ready buzz (AUTO_SHOOT off only): once started, keep rumbling until feed
+        boolean ready1 = !AUTO_SHOOT && rt1 && !rumbleDone && (nearSpeed || rumbling1);
+        boolean ready2 = !AUTO_SHOOT && rt2 && !rumbleDone && (nearSpeed || rumbling2);
+        boolean want1 = shootingNow || ready1;
+        boolean want2 = TWO_DRIVER && (shootingNow || ready2);
 
         if (want1 != rumbling1) {
             if (want1) gamepad1.rumble(1.0, 1.0, Gamepad.RUMBLE_DURATION_CONTINUOUS);
@@ -455,8 +506,10 @@ public class Robot extends OpMode {
         }
         boolean fixedShot = gamepad2.right_bumper || gamepad1.right_bumper;   // RB: fixed 48 in speed, no odometry
         shooter.fixedShot = fixedShot;
-        boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5 || fixedShot || spotShoot;
-        boolean feedHeld = gamepad2.a || gamepad1.a || spotFeed;
+        boolean aHeld = gamepad2.a || gamepad1.a;   // AUTO SHOOT: A revs, then feeds by itself once at speed
+        boolean revUp = gamepad2.right_trigger > 0.5 || gamepad1.right_trigger > 0.5 || fixedShot || spotShoot
+                || aHeld;
+        boolean feedHeld = spotFeed || autoFeed || (!AUTO_SHOOT && aHeld);   // AUTO_SHOOT off: A feeds at once
 
         // ===== DRIVER & OPERATOR INTAKE / OUTTAKE =====
         boolean intakeHeld = gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5;
@@ -480,7 +533,8 @@ public class Robot extends OpMode {
 
         controlStatus = String.format("driver %s | operator %s%s | gate %s",
                 outtakeHeld ? "OUTTAKING" : intakeHeld ? "INTAKING" : "-",
-                revUp ? (fixedShot ? "REV UP (FIXED)" : "REV UP") : "idle", feedHeld ? " + FEEDING" : "",
+                revUp ? (fixedShot ? "REV UP (FIXED)" : "REV UP") : "idle",
+                feedHeld ? (autoFeed ? " + AUTO SHOOT" : " + FEEDING") : "",
                 transfer.isGateOpen() ? "OPEN" : "CLOSED");
         return revUp || feedHeld;
     }
@@ -503,10 +557,10 @@ public class Robot extends OpMode {
             robotState = RobotState.SPIN_UP;     // auto-drive: rev to the spot rpm on the way
         } else if (gamepad1.left_bumper) {
             robotState = RobotState.OUTTAKING;
-        } else if (gamepad1.a) {
-            robotState = RobotState.FEEDING;
-        } else if (gamepad1.right_trigger > 0.5 || fixedShot) {
-            robotState = RobotState.SPIN_UP;
+        } else if (autoFeed || (!AUTO_SHOOT && gamepad1.a)) {
+            robotState = RobotState.FEEDING;     // AUTO SHOOT: A held and at speed (AUTO_SHOOT off: A feeds at once)
+        } else if (gamepad1.a || gamepad1.right_trigger > 0.5 || fixedShot) {
+            robotState = RobotState.SPIN_UP;     // A held but not at speed yet: rev up and wait
         } else if (intakeHeld) {
             robotState = RobotState.INTAKING;
         } else {
@@ -541,7 +595,8 @@ public class Robot extends OpMode {
                 break;
         }
 
-        controlStatus = robotState + (spotShoot ? " (AUTO-DRIVE SPOT)" : fixedShot ? " (FIXED SHOT)" : "");
+        controlStatus = robotState + (spotShoot ? " (AUTO-DRIVE SPOT)" : fixedShot ? " (FIXED SHOT)" : "")
+                + (autoFeed ? " (AUTO SHOOT)" : "");
         return robotState == RobotState.SPIN_UP || robotState == RobotState.FEEDING;
     }
 
