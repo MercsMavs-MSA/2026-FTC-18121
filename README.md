@@ -17,6 +17,38 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 14, 2026: Testing branch: odometry + shot tuner and battery tracking
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** one OpMode that tunes everything for odometry and shooting, and a log that shows which batteries are getting weak.
+
+**Odometry + Shot Tuner (`Tuning/OdometryShotTuner.java`, "Odometry + Shot Tuner" in the Tuning group, RED only)**
+* **Start:** bottom-left corner (red wall + audience wall), intake facing the garden (heading 90°). The start pose comes from `RobotSize`.
+* **Menu:** D-pad up / down picks a stage, A starts it, the sticks drive slowly. B stops a stage (at a shooting target B logs LONG, so there it's Start).
+* Every result is shown on telemetry and saved to `/sdcard/FIRST/odometry_shot_tuner.txt`. Panels edits are lost when the app restarts, so copy the printed numbers into the code.
+
+  | Stage | What it does | Result |
+  |---|---|---|
+  | 1. Pod offsets | Drives to (24, 30) and spins 3 turns each way. If the pod offsets are wrong, the odometry traces a circle; it fits that circle | `RobotSize.X_POD_LEFT_IN` / `Y_POD_FORWARD_IN`. A = use them now |
+  | 2. Pod scale | Drives 72 in forward, then strafes 48 in. You tape-measure the real distance and enter it with the D-pad | `RobotSize.POD_TICKS_PER_MM`. A = use it now |
+  | 3. Turret | Steps the turret through `TURRET_STEPS_DEG` (90, 0, 180, 0) | Settle time, overshoot and error for each step. "Turret angle deg" / "Turret target deg" graph in Panels |
+  | 4. Spot rpm | Drives to each of the 8 shooting spots. LT load, RT feed, D-pad rpm / turret trim, X / Y / B log short / good / long | A writes the rpm into `ShootingSpots`, Back skips |
+  | 5. Shot map | Same at 7 points 30–105 in from CELL A | `SHOT_TABLE` rows to paste into `ShooterCalculator` |
+* Suggested order: 1, then 2, then 1 again (the scale changes the spin result).
+* Safety: every drive has a timeout, the spin gives up after `SPIN_TIMEOUT_S` (30 s) if the robot isn't turning, and B always stops. Keep a hand on STOP and leave room around the bottom-left of the field.
+* `RobotSize.POD_TICKS_PER_MM = 0` keeps the goBILDA 4-bar pod default (19.894 ticks/mm). `pedro/Constants.applyPodOffsets()` uses it in every OpMode when it's set.
+
+**Battery tracking (`BatteryTracker.java`, in TeleOp, Park, Flower auto and the tuner)**
+* Number the batteries. In INIT, **D-pad left / right** picks the battery in the robot (remembered between runs).
+* Each run adds a line to `/sdcard/FIRST/battery_log.csv`: date, battery, OpMode, seconds, start volts, lowest volts, average volts, seconds at or below `SAG_VOLTS` (9.0 V), number of dips.
+* INIT shows that battery's last `HISTORY_RUNS` (5) runs, "LOW: charge it?" under `LOW_START_VOLTS` (12.6 V), and **"RETIRE?"** if it sagged to 9 V in `RETIRE_SAG_RUNS` (2) or more of them.
+* **"Battery V"** and **"Battery lowest V"** are numbers: add them to a Panels Graph to watch the battery live.
+* TeleOp uses the brownout guard's reading, so the battery isn't read twice per loop.
+
+**Still to do:** run the tuner on the field (stage 1 first), copy the numbers into the code, and number the batteries.
+
+---
+
 ### December 14, 2026: Testing branch: odometry based on the robot's real size, wall-touch fix, brownout guard, light bar
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
 
@@ -718,6 +750,7 @@ The code for the current robot.
 * **`FieldConstants.java`**: field positions for BIOBUZZ (start poses, aim points, CELLs, AprilTag IDs) in Pedro Pathing coordinates, so poses carry straight from the autonomous into TeleOp. Blue positions are the red ones turned half a turn about the field center.
 * **`OdometryReset.java`**: the corner reset pose (D-pad down), with separate Red and Blue values, editable in Panels. On `MAV-Testing` it's worked out from the robot's size by default (`RobotSize.SIZE_BASED_POSES`).
 * **`RobotSize.java`** (testing): the robot's real size from the CAD (center to each bumper edge) and the odometry pod offsets. Used for the pod offsets, the start and corner poses against walls, the wall-touch fix and the Panels outline.
+* **`BatteryTracker.java`** (testing): logs every run's battery voltage per battery number, flags weak batteries in INIT, and graphs the voltage live in Panels.
 * **`ControllerLights.java`** (testing): the PS4 / PS5 light bar color shows the robot's state.
 * **`PoseHandoff.java`**: passes the autonomous's live pose, turret angle and alliance to TeleOp. It's saved every loop and to a file, so it survives the app restarting. TeleOp keeps the Pinpoint's live count from the autonomous when it can, and saves its own pose every loop for a mid-match restart.
 * **`StartPose.java`**: used by the autonomous programs to write the start pose during INIT and check that the Pinpoint really took it.
@@ -752,6 +785,7 @@ OpModes for tuning the robot (they show in the "Tuning" group on the Driver Stat
 * **`FlywheelTuner.java`**: tunes the flywheel speed control.
 * **`ShotCalibration.java`**: finds the flywheel speeds for the shot map.
 * **`FlowerServoTuner.java`**: finds the flower servo positions.
+* **`OdometryShotTuner.java`** (testing, `MAV-Testing`): one OpMode for pod offsets, pod scale, turret response, shooting-spot rpm and the shot map.
 
 ### pedro/
 The [Pedro Pathing](https://pedropathing.com) setup.
@@ -817,6 +851,7 @@ TeleOp runs this over and over, many times a second:
 | Back | Switch CLOSE / FAR speed (1 rumble = CLOSE, 2 = FAR; only used when the shot map is off) |
 | INIT: X / B | Pick alliance: blue / red |
 | INIT: Y | Start from the autonomous's saved pose / the test start pose |
+| INIT: D-pad left / right | Testing: pick the battery number for the battery log (`BatteryTracker`) |
 
 Setting `TWO_DRIVER` = true splits these between a driver (gamepad 1) and an operator (gamepad 2). The full list is at the top of `Robot.java`.
 
