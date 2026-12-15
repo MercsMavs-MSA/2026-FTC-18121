@@ -17,6 +17,27 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 15, 2026: Testing branch: hold A to auto shoot
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** the driver holds one button to shoot and never feeds a ball into a flywheel that isn't up to speed.
+
+**Auto shoot (TeleOp, both control schemes, `Robot.AUTO_SHOOT` = true)**
+* **Hold A (Cross):** the flywheel revs and the turret aims. Pedro Pathing holds the robot in place for the whole hold, as before.
+* **At speed:** once the flywheel has stayed within `AUTO_SHOOT_RPM` (40 rpm, the same band the autos wait for) of its target for `AUTO_SHOOT_SETTLE_MS` (100 ms), and the turret is aimed (`AUTO_SHOOT_NEEDS_AIM`), it feeds by itself: gate opens, then the transfer and intake push.
+* **Keeps going:** it keeps feeding for the rest of the hold. The rpm dips with every ball, so it doesn't stop between balls.
+* **Let go of A:** feeding stops at once (the gate still clears a ball halfway through, `FEED_RELEASE_MS`).
+* **RB + A:** fixed shot. It doesn't wait for the turret to aim.
+* **RT** now only revs. Spin up early with RT, then hold A, and it shoots almost right away.
+* The X auto-drive to a shooting spot still feeds on its own, as before.
+* `AUTO_SHOOT` = false goes back to the old way: A feeds at once, and RT buzzes when at speed.
+
+**Rumble:** the controller now vibrates only while balls are actually being shot (gate open and the transfer pushing), whether from auto shoot or the X auto-drive. The "at speed" buzz only runs when `AUTO_SHOOT` is off.
+
+**Still to do:** test on the robot. `Robot` isn't `@Config`, so the `AUTO_SHOOT_*` settings are changed in the code, not live in Panels.
+
+---
+
 ### December 14, 2026: Testing branch: odometry + shot tuner and battery tracking
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
 
@@ -820,7 +841,7 @@ TeleOp runs this over and over, many times a second:
 1. **Read sensors once.** All hub data is read in one bulk read (`clearBulkCache`), which makes the loop much faster.
 2. **Update position.** `drive.updatePose()` reads the goBILDA Pinpoint odometry through Pedro Pathing's localizer (or straight from the Pinpoint if `PedroPathing_Localization` is off), so the robot knows where it is on the field.
 3. **Read the controls** and set each subsystem's state (`oneDriverControls()` or `twoDriverControls()`).
-4. **Drive.** Field-centric mecanum drive from the sticks. While A (feed) is held, Pedro Pathing holds the robot in place instead. While X is held, Pedro Pathing drives to a shooting spot, revs, and feeds there (testing, `ShootingSpots`).
+4. **Drive.** Field-centric mecanum drive from the sticks. While A (shoot) is held, Pedro Pathing holds the robot in place instead. While X is held, Pedro Pathing drives to a shooting spot, revs, and feeds there (testing, `ShootingSpots`).
 5. **Pick the target.** The robot aims at the CELL on its own half of the field (`AUTO_CELL`). The target position comes from `FieldConstants` for the chosen alliance.
 6. **Vision correction.** If `USE_VISION` is on, the Limelight nudges the aim (see *Aiming* below).
 7. **Update every subsystem:** `shooter.update()`, `intake.update()`, `transfer.update()`.
@@ -837,9 +858,9 @@ TeleOp runs this over and over, many times a second:
 | Left stick / right stick | Drive / turn |
 | LT (hold) | Intake: balls stack up against the closed gate |
 | LB (hold) | Outtake: everything runs backwards |
-| RT (hold) | Rev up: flywheel to shot speed and turret aims. The controller rumbles when it's at speed |
-| RB (hold) | Fixed shot: like RT, but the flywheel uses the shot map speed for 48 in whatever odometry says, and the turret stays still |
-| A (hold) | Feed: gate opens, then the transfer pushes balls into the flywheel. Pedro Pathing also holds the robot in place |
+| A (hold) | Shoot (auto shoot): revs and aims, then once the flywheel is at speed and aimed it feeds by itself until A is let go. Pedro Pathing holds the robot in place. The controller rumbles while balls are being shot |
+| RT (hold) | Rev up only: flywheel to shot speed and turret aims, so a following A hold shoots right away |
+| RB (hold) | Fixed shot: like RT, but the flywheel uses the shot map speed for 48 in whatever odometry says, and the turret stays still. RB + A shoots at that speed without waiting for aim |
 | X (hold) | Testing: drive to the best shooting spot on our side, revving to that spot's rpm on the way, then feed until X is let go |
 | Tap X once, then hold | Testing: same, but to the double-tap spot |
 | Right stick press | Testing: the X trip goes to the other side (HIVE tipped down on ours) |
@@ -859,11 +880,11 @@ Setting `TWO_DRIVER` = true splits these between a driver (gamepad 1) and an ope
 
 1. **Intake** (`Intake.java`): the intake motor pulls the ball in. The flower servo raises and lowers the flower grabber.
 2. **Transfer** (`Transfer.java`): the transfer motor carries balls up to the **gate servo**. While intaking, the gate is closed, so balls stack up against it and wait.
-3. **Feeding**: when A is pressed, the transfer:
+3. **Feeding**: while A is held and the flywheel is at speed (auto shoot), the transfer:
    1. Opens the gate.
    2. Waits `FEED_DELAY_MS` (450 ms) so the gate is fully open before any ball reaches it.
    3. Pushes the balls into the flywheel at `FEED_POWER`.
-   4. When A is released, keeps the gate open and pushing for `FEED_RELEASE_MS` (200 ms), so the gate never closes on a ball halfway through.
+   4. When A is released, keeps the gate open and pushing for `FEED_RELEASE_MS` (100 ms), so the gate never closes on a ball halfway through.
 4. **Shooter** (`Shooter.java`): the flywheel launches the ball, and the turret points it at the goal.
 
 The transfer also re-sends the gate position every 100 ms (`GATE_REFRESH_MS`), so if a servo command is missed, it's retried right away.
