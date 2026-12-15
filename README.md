@@ -34,7 +34,13 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 **Rumble:** the controller now vibrates only while balls are actually being shot (gate open and the transfer pushing), whether from auto shoot or the X auto-drive. The "at speed" buzz only runs when `AUTO_SHOOT` is off.
 
-**Still to do:** test on the robot. `Robot` isn't `@Config`, so the `AUTO_SHOOT_*` settings are changed in the code, not live in Panels.
+**Feed wheels off while intaking (`Transfer.FEED_WHEELS_WHILE_INTAKING` = false)**
+* While only intaking, the feed wheels (the 2.5 in white wheels right before the shooter, `transferMotor`) stay off. The intake motor alone (rollers and surgical tubing) brings the balls in.
+* While feeding, everything runs: gate, feed wheels and intake. Outtake still runs everything backwards.
+* This applies everywhere that intakes: TeleOp, the Flower auto and the tuners. The auto's `FIRST_FLOWER_TRANSFER_POWER` is ignored while it's off.
+* `true` goes back to the old way (feed wheels at `INTAKING_POWER`, 0.75, while intaking). Editable live in Panels / FTC Dashboard.
+
+**Still to do:** test on the robot, and check that the intake alone pushes the balls up to the gate (in TeleOp and the auto). `Robot` isn't `@Config`, so the `AUTO_SHOOT_*` settings are changed in the code, not live in Panels.
 
 ---
 
@@ -856,7 +862,7 @@ TeleOp runs this over and over, many times a second:
 | Control | Action |
 |---|---|
 | Left stick / right stick | Drive / turn |
-| LT (hold) | Intake: balls stack up against the closed gate |
+| LT (hold) | Intake: balls stack up against the closed gate. The feed wheels stay off (`FEED_WHEELS_WHILE_INTAKING`) |
 | LB (hold) | Outtake: everything runs backwards |
 | RT (hold) | Shoot (auto shoot): revs and aims, then once the flywheel is at speed and aimed it feeds by itself until RT is let go. The controller rumbles while balls are being shot |
 | RB (hold) | Fixed shot: like RT, but the flywheel uses the shot map speed for 48 in whatever odometry says, and the turret stays still. Shoots without waiting for aim |
@@ -879,7 +885,7 @@ Setting `TWO_DRIVER` = true splits these between a driver (gamepad 1) and an ope
 ## The path of a ball
 
 1. **Intake** (`Intake.java`): the intake motor pulls the ball in. The flower servo raises and lowers the flower grabber.
-2. **Transfer** (`Transfer.java`): the transfer motor carries balls up to the **gate servo**. While intaking, the gate is closed, so balls stack up against it and wait.
+2. **Transfer** (`Transfer.java`): the intake's surgical tubing carries balls up to the **gate servo**. While intaking, the gate is closed, so balls stack up against it and wait, and the transfer motor's feed wheels (the 2.5 in wheels right before the shooter) stay off (`FEED_WHEELS_WHILE_INTAKING` = false).
 3. **Feeding**: while RT is held and the flywheel is at speed (auto shoot), the transfer:
    1. Opens the gate.
    2. Waits `FEED_DELAY_MS` (450 ms) so the gate is fully open before any ball reaches it.
