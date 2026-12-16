@@ -17,6 +17,45 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 15, 2026: Testing branch: shooting while moving, turret tracking and the automatic turret tuner
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** stop the turret overshooting when the driver aims before reaching the spot, and stop shots drifting left or right when shooting while driving.
+
+**Turret tracking (`Turret.TRACKING_FF` = true)**
+* **The problem:** the turret only reacted to how far off target it was. While the robot drives or turns, the target angle keeps moving, so the turret lagged behind, sped up to catch it, and flew past when the robot stopped.
+* **The fix:** the turret now measures how fast its target angle is moving and drives at that speed too (`kV` × target speed, `kV` = 0.0246 from the turret's top speed). The braking (`kD`) works on the difference from the target's speed, so it brakes as the target stops instead of coasting past.
+* A target jump faster than `MAX_TRACK_RATE` (8 rad/s, for example a vision step) isn't treated as motion. When the target is still, the turret behaves exactly as before.
+* The old turning lead (`Shooter.TURN_LEAD_S`) is now 0: it used a delayed turn-rate reading and kept leading after the robot stopped.
+* `Turret` is now `@Config`, so `kP`, `kD`, `kS`, `kV` and `TRACKING_FF` can be changed live in FTC Dashboard. The autos use the same turret code, so they track better too.
+
+**Shooting while moving (TeleOp only, `Robot.MOVING_SHOT_COMP_TELEOP` = true)**
+* The ball carries the robot's speed, so the turret aims at the goal shifted against the motion (goal − speed × flight time, flight time = distance / `BALL_SPEED_IN_PER_S`, 150 in/s).
+* The shot map rpm comes from the distance to that shifted goal (`LEAD_ADJUSTS_RPM`): driving toward the goal lowers it, driving away raises it.
+* Updated every loop, while moving and after stopping. Below `MIN_LEAD_SPEED_IN_S` (2 in/s) the shift fades to zero, so a stopped robot aims at the real goal and odometry jitter can't wiggle the aim.
+* The autos keep `Shooter.MOVING_SHOT_COMP` (off). RB's fixed shot holds the turret still, so it isn't compensated.
+* **Tuning:** strafe past the goal holding RT. Balls land behind the motion: lower `BALL_SPEED_IN_PER_S`; ahead: raise it. `LEAD_GAIN` (1.0) scales the whole lead.
+* Telemetry: "Moving shot" shows the speed and aim shift; "Turret tracking" shows the target's and the turret's speed (they should match while driving).
+
+**Automatic turret tuner (`Tuning/TurretTuner.java`, "Turret Tuner (auto)")**
+* Start the turret at HOME, the same start as auto and TeleOp (turret 0, shooter pointing back). Press START and it runs by itself (about 2 minutes):
+  1. `kS`: creeps the power up until the turret moves, each direction.
+  2. `kV`: open loop at 0.2 and 0.35 power both ways, measures the speed (stops `KV_LIMIT_MARGIN_DEG`, 50°, before the limits).
+  3. `kP` / `kD`: big (90° ↔ 270°) and small (30°) steps; tries more and less of each, keeps what settles fastest without overshooting, repeats with smaller changes.
+  4. `kV` again: sweeps the target at 90°/s and corrects `kV` until the turret doesn't lag or run ahead.
+  5. A final check step, then back HOME.
+* Circle (B) aborts: motor off, then home. A failed measurement keeps the old value and says so.
+* The new gains are live for that run only: **copy them from the screen into `Turret.java`.**
+
+**Other TeleOp changes**
+* **Ends itself at 2:01** (`Robot.MATCH_END_S` = 121 s from START). `stop()` still runs, so the pose is saved and everything turns off. "Match time left" counts down in telemetry. `AUTO_END` = false turns it off for practice.
+* **"Auto shoot" status line:** shows what auto shoot is doing or waiting for: idle, shooting, rpm not in the band yet, turret not aimed (or goal outside its limits), or settling.
+* **Intake battery compensation (`Intake.VOLTAGE_COMP` = true):** the intake power is scaled by `COMP_REF_VOLTS` (12 V) / battery volts (read every `VOLTS_READ_MS`, 250 ms), so it runs the same on a tired battery. Intake only, not the transfer.
+
+**Still to do:** run the turret tuner and copy the gains in, then tune `BALL_SPEED_IN_PER_S` on the field. Nothing here has been tested on the robot yet.
+
+---
+
 ### December 15, 2026: Testing branch: hold RT to auto shoot
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
 
@@ -802,7 +841,7 @@ Each mechanism has its own class with an `update()` method that is called once p
 * **`Shooter/`**: everything for scoring.
   * `Shooter.java` puts the turret and flywheel together.
   * `Flywheel.java` is the flywheel speed control.
-  * `Turret.java` and `TurretRTP.java` aim the turret.
+  * `Turret.java` and `TurretRTP.java` aim the turret. `Turret.java` also follows a moving target (tracking feedforward, `kV`).
   * `ShooterCalculator.java` works out the turret angle to the target from the robot's position, and the flywheel speed from the shot map (speed by distance).
   * `Vision/Vision.java` uses the Limelight to correct the aim using the AprilTags, centering between the up CELL's middle 2 tags.
   * `Vision/LimelightPoseCorrection.java` (testing, off by default) uses the Limelight's field position to correct the odometry x and y.
@@ -813,6 +852,7 @@ OpModes for tuning the robot (they show in the "Tuning" group on the Driver Stat
 * **`ShotCalibration.java`**: finds the flywheel speeds for the shot map.
 * **`FlowerServoTuner.java`**: finds the flower servo positions.
 * **`OdometryShotTuner.java`** (testing, `MAV-Testing`): one OpMode for pod offsets, pod scale, turret response, shooting-spot rpm and the shot map.
+* **`TurretTuner.java`** (testing, `MAV-Testing`): automatic. Start the turret at HOME, press START, and it measures `kS` / `kV` and tunes `kP` / `kD` by itself, then goes home. Copy the numbers into `Turret.java`.
 
 ### pedro/
 The [Pedro Pathing](https://pedropathing.com) setup.
@@ -852,6 +892,8 @@ TeleOp runs this over and over, many times a second:
 6. **Vision correction.** If `USE_VISION` is on, the Limelight nudges the aim (see *Aiming* below).
 7. **Update every subsystem:** `shooter.update()`, `intake.update()`, `transfer.update()`.
 8. **Telemetry** to the Driver Station, FTC Dashboard and Panels.
+
+**Match timer:** TeleOp stops itself 2:01 after START (`MATCH_END_S`, `AUTO_END`), the same as `stop()` being pressed.
 
 **Before START (INIT),** TeleOp picks its start pose:
 * **After an autonomous** (`PoseHandoff`): it doesn't reset the Pinpoint, so the odometry keeps the autonomous's live count ("Odometry source: LIVE"). If the Pinpoint was reset or lost power, the autonomous's last saved pose is written in instead ("SAVED").
@@ -902,7 +944,8 @@ The turret aims in two layers:
 1. **Odometry (always on).** `ShooterCalculator` takes the robot's position and heading, works out the angle from the turret to the goal, and subtracts the robot's heading. That's the angle the turret has to point.
    * Every offset (vision correction, TeleOp angle bias, autonomous trims) is added in at this point.
    * The turret then takes the **shortest turn that stays inside its wire limits** (`TURRET_MIN_DEG` / `TURRET_MAX_DEG`, 0–360 = 180° each way from straight forward).
-   * `Turret.java` drives the turret motor to that angle and never goes past a limit.
+   * `Turret.java` drives the turret motor to that angle and never goes past a limit. While the target angle moves (robot driving or turning), it also drives at the target's speed (`kV`, `TRACKING_FF`), so it keeps up and doesn't overshoot when the robot stops.
+   * **Shooting while moving (TeleOp, `MOVING_SHOT_COMP_TELEOP`):** the aim and the shot map rpm use the goal shifted against the robot's motion (speed × flight time), updated every loop. Below 2 in/s the shift fades to zero.
 2. **Vision (optional, `USE_VISION`).** The Limelight 3A on the turret looks at the 4 AprilTags under the up CELL. It measures where the goal really is compared to where odometry thinks it is, and adds a smoothed correction to the aim (at most `MAX_CORRECTION_DEG`, 30°).
    * **Middle 2 tags first:** if both middle tags are seen, it centers exactly between them. If not, it fits a line through at least 2 of the tags it sees.
    * Each frame is matched to where the robot and turret were when the picture was taken, so it keeps correcting while moving.
@@ -962,7 +1005,7 @@ Blue is red turned half a turn around the field center, (x, y, h) → (144 − x
 ## Changing values live
 
 Many settings can be changed while the robot is running, without redeploying the code:
-* **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel`, `Intake`, `Transfer`, `Vision`, `OdometryReset` and `Flower_2Tip_auto`.
+* **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel`, `Turret`, `Intake`, `Transfer`, `Vision`, `OdometryReset`, `TurretTuner` and `Flower_2Tip_auto`.
 * **Panels:** classes marked `@Configurable`: `Shooter`, `ShooterCalculator`, `Transfer`, `Vision`, `Drive`, `PedroLocalization`, `OdometryReset`, `PoseHandoff` and `Flower_2Tip_auto`. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
 
 To make another class live-tunable, add `@Config` and / or `@Configurable` above it. **Values changed live are lost when the robot app restarts:** once a good value is found, write it into the code so it's kept.
