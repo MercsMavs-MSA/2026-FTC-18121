@@ -27,6 +27,7 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 * **The fix:** the turret now measures how fast its target angle is moving and drives at that speed too (`kV` × target speed, `kV` = 0.0246 from the turret's top speed). The braking (`kD`) works on the difference from the target's speed, so it brakes as the target stops instead of coasting past.
 * A target jump faster than `MAX_TRACK_RATE` (8 rad/s, for example a vision step) isn't treated as motion. When the target is still, the turret behaves exactly as before.
 * The old turning lead (`Shooter.TURN_LEAD_S`) is now 0: it used a delayed turn-rate reading and kept leading after the robot stopped.
+* **Slow-down near the wire limits (`Turret.LIMIT_SLOWDOWN`):** within `LIMIT_SLOW_ZONE_DEG` (30°) of a limit the power toward it shrinks to `LIMIT_CREEP_POWER` (0.15), and if the turret is too fast to stop in the distance left (`LIMIT_DECEL_DEG_S2`, 4000°/s²), power toward the limit is cut so the brakes stop it. Before, power was only cut once it was already at the limit, so a fast turret could coast past.
 * `Turret` is now `@Config`, so `kP`, `kD`, `kS`, `kV` and `TRACKING_FF` can be changed live in FTC Dashboard. The autos use the same turret code, so they track better too.
 
 **Shooting while moving (TeleOp only, `Robot.MOVING_SHOT_COMP_TELEOP` = true)**
@@ -40,7 +41,7 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 **Automatic turret tuner (`Tuning/TurretTuner.java`, "Turret Tuner (auto)")**
 * Start the turret at HOME, the same start as auto and TeleOp (turret 0, shooter pointing back). Press START and it runs by itself (about 2 minutes):
   1. `kS`: creeps the power up until the turret moves, each direction.
-  2. `kV`: open loop at 0.2 and 0.35 power both ways, measures the speed (stops `KV_LIMIT_MARGIN_DEG`, 50°, before the limits).
+  2. `kV`: open loop at 0.15 and 0.25 power both ways, measures the speed. It stops `KV_LIMIT_MARGIN_DEG` (100°) before the limits, and the turret's own closed loop then brakes and holds it.
   3. `kP` / `kD`: big (90° ↔ 270°) and small (30°) steps; tries more and less of each, keeps what settles fastest without overshooting, repeats with smaller changes.
   4. `kV` again: sweeps the target at 90°/s and corrects `kV` until the turret doesn't lag or run ahead.
   5. A final check step, then back HOME.

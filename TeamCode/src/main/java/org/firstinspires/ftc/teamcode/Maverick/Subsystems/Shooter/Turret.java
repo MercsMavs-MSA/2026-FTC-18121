@@ -36,6 +36,18 @@ public class Turret {
     public static double MAX_TRACK_RATE = 8.0;         // rad/s; a target faster than this is a jump (vision step,
                                                        // shortest-turn flip), not motion: ignored
 
+    // ===== SLOW-DOWN NEAR THE WIRE LIMITS =====
+    // Cutting power only once the turret is AT a limit lets a fast turret coast past it. So, moving toward a
+    // limit: (1) inside LIMIT_SLOW_ZONE_DEG the power toward it is capped, shrinking to LIMIT_CREEP_POWER at
+    // the limit (enough to still reach a target right at the limit, like home); (2) if its speed means it
+    // can't stop in the distance left (speed^2 / 2 x LIMIT_DECEL_DEG_S2), power toward the limit is cut to 0
+    // (brake mode) until it's slow enough. Too early near limits -> raise LIMIT_DECEL_DEG_S2; still
+    // overshoots a limit -> lower it. Power AWAY from a limit is never limited.
+    public static boolean LIMIT_SLOWDOWN = true;
+    public static double LIMIT_SLOW_ZONE_DEG = 30.0;
+    public static double LIMIT_CREEP_POWER = 0.15;
+    public static double LIMIT_DECEL_DEG_S2 = 4000.0;
+
     public static double handoffAngleRad = 0.0; // turret angle saved at the end of auto, read by teleop
 
     private final DcMotorEx turretMotor;
@@ -115,6 +127,7 @@ public class Turret {
             power = ff;                                 // on target: just follow its motion
         }
         power = Range.clip(power, -MAX_POWER, MAX_POWER);
+        if (LIMIT_SLOWDOWN) power = limitSlowdown(power);
 
         atSoftLimit = false;
         if (angleRad >= softMaxRad() && power > 0) {
@@ -127,6 +140,23 @@ public class Turret {
         }
 
         writePower(power);
+    }
+
+    /** Slows / brakes power heading toward a wire limit (see LIMIT_SLOWDOWN). */
+    private double limitSlowdown(double power) {
+        if (power == 0) return 0;
+        double toLimit = power > 0 ? softMaxRad() - angleRad : angleRad - softMinRad();   // rad left that way
+        double towardSpeed = power > 0 ? velocityRadPerSec : -velocityRadPerSec;          // + = moving that way
+        // can't stop in the distance left at this speed: no more power that way (brake mode slows it)
+        double decel = Math.toRadians(Math.max(LIMIT_DECEL_DEG_S2, 1.0));
+        if (towardSpeed > 0 && towardSpeed * towardSpeed / (2.0 * decel) >= Math.max(toLimit, 0.0)) return 0.0;
+        // inside the zone: cap the power, shrinking toward the limit
+        double zone = Math.toRadians(LIMIT_SLOW_ZONE_DEG);
+        if (zone > 0 && toLimit < zone) {
+            double cap = Math.max(LIMIT_CREEP_POWER, MAX_POWER * Math.max(toLimit, 0.0) / zone);
+            power = Range.clip(power, -cap, cap);
+        }
+        return power;
     }
 
     private void writePower(double power) {

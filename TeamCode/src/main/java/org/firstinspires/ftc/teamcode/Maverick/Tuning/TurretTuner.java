@@ -56,9 +56,11 @@ public class TurretTuner extends LinearOpMode {
     public static double OVERSHOOT_COST_MS = 150.0;     // 1 deg of overshoot counts as this many ms slower
     public static double KS_RAMP_PER_S = 0.08;
     public static double KS_MOVE_DEG_S = 5.0;
-    public static double KV_POWER_LOW = 0.2;
-    public static double KV_POWER_HIGH = 0.35;
-    public static double KV_LIMIT_MARGIN_DEG = 50.0;
+    // kV runs: low powers and a wide margin, so the turret can always stop before a wire limit. At the end of
+    // a run the turret is actively held (closed loop brakes it), not just cut to 0 power.
+    public static double KV_POWER_LOW = 0.15;
+    public static double KV_POWER_HIGH = 0.25;
+    public static double KV_LIMIT_MARGIN_DEG = 100.0;
     public static int MAX_SEARCH_ROUNDS = 8;
     public static double MIN_KP = 0.2, MAX_KP = 8.0, MAX_KD = 0.5;
 
@@ -253,7 +255,7 @@ public class TurretTuner extends LinearOpMode {
                 motor.setPower(dir * p);
             }
         } finally {
-            motor.setPower(0);
+            brakeHere();
         }
         pause(300);
         return p;
@@ -279,10 +281,17 @@ public class TurretTuner extends LinearOpMode {
                 detail = String.format("speed %.0f deg/s", Math.toDegrees(turret.getVelocityRadPerSec()));
             }
         } finally {
-            motor.setPower(0);
+            brakeHere();
         }
-        pause(400);   // brake to a stop
+        pause(400);   // closed loop holds it while it stops
         return n > 0 ? sum / n : Double.NaN;
+    }
+
+    /** End an open-loop run: power off, then the turret's own closed loop holds the angle it's at (its kD
+     *  term brakes the motion), instead of coasting on 0 power. */
+    private void brakeHere() {
+        motor.setPower(0);
+        turret.setTargetAngle(turret.getAngleRad());
     }
 
     private boolean nearLimit(int dir) {
