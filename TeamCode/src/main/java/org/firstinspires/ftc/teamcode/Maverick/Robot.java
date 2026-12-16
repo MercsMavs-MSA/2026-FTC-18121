@@ -134,6 +134,11 @@ public class Robot extends OpMode {
     private boolean wroteSavedPose = false;  // the Pinpoint had been reset, so the auto's saved pose was written in
     private boolean startPoseSet = false;    // the Pinpoint reads back the chosen start pose
     private final ElapsedTime poseWriteTimer = new ElapsedTime();
+    // MATCH TIMER: TeleOp stops itself this long after START (2:00 match + 1 s), like the FTC timer would.
+    // stop() still runs, so the pose is saved and every motor is turned off. AUTO_END = false: runs forever.
+    public static boolean AUTO_END = true;
+    public static double MATCH_END_S = 121.0;
+    private final ElapsedTime matchTimer = new ElapsedTime();
     private static final double POSE_SET_TOL_IN = 0.5, POSE_SET_TOL_DEG = 1.0;
 
     private RobotState robotState = RobotState.IDLE;   // one-driver scheme only
@@ -248,6 +253,7 @@ public class Robot extends OpMode {
         // Normally already set in INIT; this only writes if START came before it read back.
         applyStartPose(true);
         battery.start();
+        matchTimer.reset();   // the 2:01 clock starts at START
         drive.setDriverForward(FieldConstants.driverForwardRad(ALLIANCE));
         follower.setPose(new Pose(drive.getX(), drive.getY(), drive.getHeadingRad()));
         shooter.getTurret().zeroAt(useAutoPose ? handoff.turretRad : 0.0);   // test start: turret at home
@@ -262,6 +268,10 @@ public class Robot extends OpMode {
 
     @Override
     public void loop() {
+        if (AUTO_END && matchTimer.seconds() >= MATCH_END_S) {
+            requestOpModeStop();   // 2:01 is up: end the OpMode (stop() turns everything off)
+            return;
+        }
         for (LynxModule hub : hubs) {
             hub.clearBulkCache();
         }
@@ -397,6 +407,10 @@ public class Robot extends OpMode {
         // Corner reset setup: in the corner with good odometry, these are the numbers to type into OdometryReset
         telemetry.addData("Corner reset: copy these", OdometryReset.copyLine(ALLIANCE,
                 drive.getX(), drive.getY(), drive.getHeadingRad()));
+        if (AUTO_END) {
+            double left = Math.max(0.0, MATCH_END_S - matchTimer.seconds());
+            telemetry.addData("Match time left", "%d:%02d", (int) left / 60, (int) left % 60);
+        }
         shooter.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);
         transfer.addTelemetry(telemetry);
