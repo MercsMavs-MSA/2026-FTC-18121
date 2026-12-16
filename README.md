@@ -31,11 +31,12 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 * `Turret` is now `@Config`, so `kP`, `kD`, `kS`, `kV` and `TRACKING_FF` can be changed live in FTC Dashboard. The autos use the same turret code, so they track better too.
 
 **Shooting while moving (TeleOp only, `Robot.MOVING_SHOT_COMP_TELEOP` = true)**
-* The ball carries the robot's speed, so the turret aims at the goal shifted against the motion (goal − speed × flight time, flight time = distance / `BALL_SPEED_IN_PER_S`, 150 in/s).
+* The ball carries the robot's speed, so the turret aims at the goal shifted against the motion (goal − speed × flight time, flight time from the distance, see below).
 * The shot map rpm comes from the distance to that shifted goal (`LEAD_ADJUSTS_RPM`): driving toward the goal lowers it, driving away raises it.
 * Updated every loop, while moving and after stopping. Below `MIN_LEAD_SPEED_IN_S` (2 in/s) the shift fades to zero, so a stopped robot aims at the real goal and odometry jitter can't wiggle the aim.
 * The autos keep `Shooter.MOVING_SHOT_COMP` (off). RB's fixed shot holds the turret still, so it isn't compensated.
-* **Tuning:** strafe past the goal holding RT. Balls land behind the motion: lower `BALL_SPEED_IN_PER_S`; ahead: raise it. `LEAD_GAIN` (1.0) scales the whole lead.
+* **Flight time by distance (`Shooter.USE_FLIGHT_TABLE` = true):** a far shot spends longer in the air than a close one, so the flight time comes from a table instead of one ball speed: `FLIGHT_S_24IN`, `FLIGHT_S_48IN`, `FLIGHT_S_72IN`, `FLIGHT_S_96IN`, `FLIGHT_S_120IN` (seconds in the air from that distance). In between it's interpolated, past the ends extrapolated from the end rows. The defaults (0.16, 0.32, 0.48, 0.64, 0.80 s) equal the old 150 in/s, so nothing changes until tuned. `USE_FLIGHT_TABLE` = false goes back to distance / `BALL_SPEED_IN_PER_S`.
+* **Tuning, one row at a time:** from that distance, strafe past the goal at a steady speed holding RT. Balls land behind the motion (still drifting the way you drive): raise that row's time; ahead: lower it. Or film a shot at 240 fps and count the frames from leaving the shooter to reaching the goal. `LEAD_GAIN` (1.0) scales the whole lead.
 * Telemetry: "Moving shot" shows the speed and aim shift; "Turret tracking" shows the target's and the turret's speed (they should match while driving).
 
 **Automatic turret tuner (`Tuning/TurretTuner.java`, "Turret Tuner (auto)")**
@@ -1007,6 +1008,6 @@ Blue is red turned half a turn around the field center, (x, y, h) → (144 − x
 
 Many settings can be changed while the robot is running, without redeploying the code:
 * **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel`, `Turret`, `Intake`, `Transfer`, `Vision`, `OdometryReset`, `TurretTuner` and `Flower_2Tip_auto`.
-* **Panels:** classes marked `@Configurable`: `Shooter`, `ShooterCalculator`, `Transfer`, `Vision`, `Drive`, `PedroLocalization`, `OdometryReset`, `PoseHandoff` and `Flower_2Tip_auto`. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
+* **Panels:** every Maverick class with settings is marked `@Configurable`: `Robot` (TeleOp: auto shoot, moving shot, match timer, ...), `Shooter`, `ShooterCalculator`, `Turret`, `TurretRTP`, `Flywheel`, `Intake`, `Transfer`, `Vision`, `LimelightPoseCorrection`, `Drive`, `PedroLocalization`, `BrownoutGuard`, `WallOdometryFix`, `ShootingSpots`, `OdometryReset`, `PoseHandoff`, `RobotSize`, `BatteryTracker`, `ControllerLights`, `PanelsDrawing`, `Flower_2Tip_auto` and the tuners (`TurretTuner`, `FlywheelTuner`, `ShotCalibration`, `OdometryShotTuner`). Pedro Pathing's own files (`pedro/`) are left as they are. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
 
 To make another class live-tunable, add `@Config` and / or `@Configurable` above it. **Values changed live are lost when the robot app restarts:** once a good value is found, write it into the code so it's kept.

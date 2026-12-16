@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -9,6 +10,7 @@ import com.qualcomm.robotcore.util.Range;
 import com.acmerobotics.dashboard.config.Config;
 
 @Config   // kP / kD / kS / kV / TRACKING_FF editable live in FTC Dashboard
+@Configurable   // Panels: settings editable live
 public class Turret {
 
     // 200/48 ratio

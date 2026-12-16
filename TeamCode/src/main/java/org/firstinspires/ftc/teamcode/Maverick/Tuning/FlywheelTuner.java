@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick.Tuning;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -48,6 +49,7 @@ import java.util.List;
  * Needs an SDK with Gamepad edge methods (aWasPressed etc.). Not compiled or run on a robot.
  */
 @TeleOp(name = "Flywheel Tuner", group = "Tuning")
+@Configurable   // Panels: settings editable live
 public class FlywheelTuner extends LinearOpMode {
 
     /** Must match the name the Flywheel class uses. */

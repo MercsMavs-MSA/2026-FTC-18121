@@ -60,8 +60,23 @@ public class Shooter {
     // wiggle the aim. Above it the lead grows smoothly from 0 (no jump at the threshold).
     public static double MIN_LEAD_SPEED_IN_S = 2.0;
     public static double LEAD_GAIN = 1.0;               // 1 = full lead; lower if it over-corrects, 0 = off
-    public static double BALL_SPEED_IN_PER_S = 150.0;   // ball's average speed toward the goal: flight time = distance / this.
+    public static double BALL_SPEED_IN_PER_S = 150.0;   // USE_FLIGHT_TABLE false only: flight time = distance / this.
     // Shots land BEHIND the motion -> lower it; AHEAD -> raise it.
+
+    // FLIGHT TIME BY DISTANCE (USE_FLIGHT_TABLE = true): a far shot spends longer in the air than a close one,
+    // and not in a straight line with distance, so one ball speed can't make the lead right at every range.
+    // Seconds in the air for a shot from each distance; in between it's interpolated, past the ends it's
+    // extrapolated from the two end rows. Defaults = the old 150 in/s, so nothing changes until tuned.
+    // TUNE ONE ROW AT A TIME: from that distance, strafe past the goal at a steady speed holding RT.
+    //   Balls land BEHIND the motion (still drifting the way you drive) -> RAISE that row's time.
+    //   Balls land AHEAD of the motion -> LOWER it.
+    // Or measure it: film a shot at 240 fps and count frames from leaving the shooter to reaching the goal.
+    public static boolean USE_FLIGHT_TABLE = true;
+    public static double FLIGHT_S_24IN = 0.16;
+    public static double FLIGHT_S_48IN = 0.32;
+    public static double FLIGHT_S_72IN = 0.48;
+    public static double FLIGHT_S_96IN = 0.64;
+    public static double FLIGHT_S_120IN = 0.80;
     public static boolean LEAD_ADJUSTS_RPM = true;      // also take the speed from the virtual goal's distance
     // (driving toward the goal -> a bit less rpm)
     // turret turns against the robot's rotation this far ahead (s); 0 = off. Off now: the turret's tracking
@@ -127,17 +142,19 @@ public class Shooter {
         double aimX = targetX, aimY = targetY;
         leadIn = 0.0;
         double speed = Math.hypot(velX, velY);
-        if (movingComp && BALL_SPEED_IN_PER_S > 1.0 && speed > MIN_LEAD_SPEED_IN_S) {
+        leadFlightS = 0.0;
+        if (movingComp && (USE_FLIGHT_TABLE || BALL_SPEED_IN_PER_S > 1.0) && speed > MIN_LEAD_SPEED_IN_S) {
             double scale = (speed - MIN_LEAD_SPEED_IN_S) / speed;   // ramps from 0 above the "stopped" speed
             double vx = velX * scale, vy = velY * scale;
             double dist = Math.hypot(targetX - drive.getX(), targetY - drive.getY());
             for (int i = 0; i < 2; i++) {   // flight time depends on the distance to the virtual goal: refine once
-                double flightS = dist / BALL_SPEED_IN_PER_S;
+                double flightS = flightTimeS(dist);
                 aimX = targetX - LEAD_GAIN * vx * flightS;
                 aimY = targetY - LEAD_GAIN * vy * flightS;
                 dist = Math.hypot(aimX - drive.getX(), aimY - drive.getY());
             }
             leadIn = Math.hypot(aimX - targetX, aimY - targetY);
+            leadFlightS = flightTimeS(dist);
         }
 
         // TeleOp only: the shot map's per-distance turret angle bias (ShooterCalculator.Angle*ShotMap)
@@ -199,6 +216,7 @@ public class Shooter {
     private double lastX = Double.NaN, lastY, lastHeading, lastT;
     private double velX = 0.0, velY = 0.0, velHeading = 0.0;   // in/s (field frame), rad/s (+ = CCW)
     private double leadIn = 0.0, turnLeadRad = 0.0;             // for telemetry
+    private double leadFlightS = 0.0;                          // flight time used for the lead this loop (telemetry)
     private ShooterCalculator.ShotSolution rpmShot;
 
     private void updateVelocity() {
@@ -221,6 +239,17 @@ public class Shooter {
             }
         }
         lastX = x; lastY = y; lastHeading = h; lastT = t;
+    }
+
+    /** Seconds the ball is in the air for a shot from this distance (in): FLIGHT_S_* table or distance / speed. */
+    public static double flightTimeS(double distanceIn) {
+        if (!USE_FLIGHT_TABLE) return distanceIn / Math.max(BALL_SPEED_IN_PER_S, 1.0);
+        double[] d = {24, 48, 72, 96, 120};
+        double[] t = {FLIGHT_S_24IN, FLIGHT_S_48IN, FLIGHT_S_72IN, FLIGHT_S_96IN, FLIGHT_S_120IN};
+        int i = 0;   // segment used: interpolate inside, extrapolate from the end segment outside
+        while (i < d.length - 2 && distanceIn > d[i + 1]) i++;
+        double f = t[i] + (distanceIn - d[i]) / (d[i + 1] - d[i]) * (t[i + 1] - t[i]);
+        return Math.max(0.0, f);
     }
 
     /** Shooting-while-moving compensation on: everywhere (MOVING_SHOT_COMP) or just this TeleOp run. */
@@ -341,8 +370,9 @@ public class Shooter {
         if (useTeleopAngleBias) telemetry.addData("Top close trim (TeleOp)", teleopTopCell
                 ? String.format("%+.0f rpm", topCloseTrimRpm) : "off (bottom CELL)");
         telemetry.addData("Moving shot", movingCompOn()
-                ? String.format("speed %.0f in/s, aim shifted %.1f in | turning %.0f deg/s, turret lead %+.1f deg",
-                Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
+                ? String.format("speed %.0f in/s, flight %.2f s (%s), aim shifted %.1f in | turning %.0f deg/s, turret lead %+.1f deg",
+                Math.hypot(velX, velY), leadFlightS, USE_FLIGHT_TABLE ? "table" : "ball speed", leadIn,
+                Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
                 : "OFF (MOVING_SHOT_COMP)");
         telemetry.addData("Turret tracking", "target moving %.0f deg/s, turret %.0f deg/s%s",
                 Math.toDegrees(turret.getTargetRateRadPerSec()), Math.toDegrees(turret.getVelocityRadPerSec()),

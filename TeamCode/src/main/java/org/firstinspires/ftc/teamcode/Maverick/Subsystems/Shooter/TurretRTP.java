@@ -1,11 +1,13 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.Range;
 
+@Configurable   // Panels: settings editable live
 public class TurretRTP {
 
     //RUN TO POSITION VERSION USING ONLY P, MOST LIKELY LESS PRECISE

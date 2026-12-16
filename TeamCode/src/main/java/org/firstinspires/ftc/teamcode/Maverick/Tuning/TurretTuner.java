@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick.Tuning;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -42,6 +43,7 @@ import java.util.List;
  */
 @Config
 @TeleOp(name = "Turret Tuner (auto)", group = "Tuning")
+@Configurable   // Panels: settings editable live
 public class TurretTuner extends LinearOpMode {
 
     public static String MOTOR_NAME = "turretMotor";   // must match Turret

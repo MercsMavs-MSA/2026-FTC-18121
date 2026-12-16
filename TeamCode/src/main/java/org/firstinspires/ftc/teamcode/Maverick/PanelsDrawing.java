@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.bylazar.field.FieldManager;
 import com.bylazar.field.PanelsField;
 
@@ -11,6 +12,7 @@ import com.bylazar.field.PanelsField;
  *   trail:   where the robot has been
  * Call init() once (INIT), then draw(...) once per loop.
  */
+@Configurable   // Panels: settings editable live
 public final class PanelsDrawing {
 
     public static double ROBOT_RADIUS_IN = 8.0;     // only for the heading line; the outline uses RobotSize

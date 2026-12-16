@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Shooter;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.acmerobotics.dashboard.config.Config;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -12,6 +13,7 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 @Config   // FF_TOP_RPM etc. can be changed live from FTC Dashboard
+@Configurable   // Panels: settings editable live
 public class Flywheel {
 
     // GoBilda 5203 6000 rpm motor (28 encoder ticks per motor turn), 1:1 ratio.

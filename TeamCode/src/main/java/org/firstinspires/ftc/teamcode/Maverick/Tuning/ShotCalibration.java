@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick.Tuning;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -56,6 +57,7 @@ import java.util.TreeMap;
  * Results: /sdcard/FIRST/shot_calibration.csv on the Control Hub and the Robot log (tag ShotCal).
  */
 @TeleOp(name = "Shot Calibration", group = "Tuning")
+@Configurable   // Panels: settings editable live
 public class ShotCalibration extends OpMode {
 
     public static double START_RPM = 2400.0;

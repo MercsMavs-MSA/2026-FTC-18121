@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.Maverick;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.bylazar.telemetry.PanelsTelemetry;
@@ -79,6 +80,7 @@ import java.util.List;
  *   right stick press switch CELL (only when AUTO_CELL is false).
  */
 @TeleOp(name = "18121 Maverick TeleOp", group = "Robot")
+@Configurable   // Panels: settings editable live
 public class Robot extends OpMode {
 
     // CONTROL SCHEME: true = driver (gamepad 1) + operator (gamepad 2), false = the old one-driver scheme.
