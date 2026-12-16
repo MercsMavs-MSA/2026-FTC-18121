@@ -366,6 +366,7 @@ public class Robot extends OpMode {
         }
         shooter.setTarget(TARGET_X, TARGET_Y);
         shooter.teleopTopCell = hiveState == FieldConstants.HiveState.B;   // top CELL: top-close rpm trim on
+        shooter.teleopMovingComp = MOVING_SHOT_COMP_TELEOP;                 // shoot while moving: lead the aim + rpm
 
         // Odometry aims; vision (if on) nudges the aim onto the up CELL's tags.
         if (USE_VISION && vision != null) {
@@ -388,6 +389,7 @@ public class Robot extends OpMode {
                 AUTO_CELL ? "auto: by field half" : "manual: right stick switches");
         telemetry.addData("Controls", TWO_DRIVER ? "driver + operator" : "one driver");
         telemetry.addData("Status", controlStatus);
+        telemetry.addData("Auto shoot", autoShootStatus);
         telemetry.addData("Flywheel ready", autoFeed ? "AUTO SHOOTING (let go of RT / RB to stop)"
                 : shooter.readyToFire() ? (AUTO_SHOOT ? "YES: auto shoot starting" : "YES: hold A to feed")
                 : AUTO_SHOOT ? "no (hold RT: revs, then shoots by itself once at speed)" : "no");
@@ -425,11 +427,20 @@ public class Robot extends OpMode {
     // feeding stops at once. A only holds the robot in place (Pedro): RT alone shoots while driving,
     // RT + A shoots locked in place. AUTO_SHOOT = false: back to the old way (RT revs, A feeds + holds).
     public static boolean AUTO_SHOOT = true;
+    // SHOOT WHILE MOVING (TeleOp only; the autos keep Shooter.MOVING_SHOT_COMP, off): the ball carries the
+    // robot's speed, so the turret aims at the goal shifted against the motion, and the shot map rpm comes
+    // from that shifted goal's distance. Live every loop: follows the robot while it drives, goes back onto
+    // the real goal as it stops, and keeps updating after. Tune with Shooter.BALL_SPEED_IN_PER_S / LEAD_GAIN.
+    public static boolean MOVING_SHOT_COMP_TELEOP = true;
     public static double AUTO_SHOOT_RPM = 40.0;           // same band the autos wait for (Flower_2Tip_auto.READY_RPM)
     public static double AUTO_SHOOT_SETTLE_MS = 100.0;    // must stay in the band this long, so one noisy reading can't fire it
     public static boolean AUTO_SHOOT_NEEDS_AIM = true;    // also wait for the turret to be aimed (fixed shot never waits)
     private boolean autoFeed = false;                     // AUTO SHOOT is feeding this loop
     private final ElapsedTime autoReadyTimer = new ElapsedTime();   // time the flywheel has been in the band
+
+    // "Auto shoot" telemetry line: what auto shoot is doing / waiting for right now, so a driver holding RT
+    // that isn't firing can see why at a glance.
+    private String autoShootStatus = "";
 
     private void updateAutoShoot() {
         boolean revHeld = gamepad1.right_trigger > 0.5 || gamepad1.right_bumper
@@ -437,21 +448,48 @@ public class Robot extends OpMode {
         if (!AUTO_SHOOT || !revHeld || spotDriving) {
             autoFeed = false;          // let go (or the X auto-drive owns feeding): stop at once
             autoReadyTimer.reset();
+            autoShootStatus = !AUTO_SHOOT ? "OFF (Robot.AUTO_SHOOT)"
+                    : spotDriving ? "X auto-drive is shooting" : "idle (hold RT to shoot)";
             return;
         }
-        if (autoFeed) return;          // already shooting: keep going until RT / RB is let go
+        if (autoFeed) {                // already shooting: keep going until RT / RB is let go
+            autoShootStatus = "SHOOTING (let go of RT / RB to stop)";
+            return;
+        }
 
         // isShooting(): the shooter was already told to rev last loop, so the target is the shot rpm,
         // not the idle roll (the flywheel sitting at the idle speed must not count as "at speed")
         double target = shooter.getFlywheel().getTargetRpm();
+        double rpm = shooter.getFlywheel().getRpm();
         boolean inBand = shooter.isShooting() && target > 0
-                && Math.abs(target - shooter.getFlywheel().getRpm()) <= AUTO_SHOOT_RPM;
+                && Math.abs(target - rpm) <= AUTO_SHOOT_RPM;
         boolean aimed = !AUTO_SHOOT_NEEDS_AIM || shooter.fixedShot || shooter.isTurretAimed();
         if (!(inBand && aimed)) {
             autoReadyTimer.reset();
+            if (!inBand) {
+                autoShootStatus = String.format("waiting: rpm %.0f / %.0f (needs within %.0f)",
+                        rpm, target, AUTO_SHOOT_RPM);
+            } else {
+                ShooterCalculator.ShotSolution shot = shooter.getShot();
+                if (shot != null && !shot.reachable) {
+                    autoShootStatus = "waiting: aim, goal is outside the turret's limits";
+                } else if (shot != null) {
+                    double offDeg = Math.toDegrees(Math.abs(
+                            shooter.getTurret().getAngleRad() - shot.turretAngleRad));
+                    autoShootStatus = String.format("waiting: aim, turret %.1f deg off (needs within %.1f)",
+                            offDeg, Math.toDegrees(shot.aimToleranceRad));
+                } else {
+                    autoShootStatus = "waiting: aim";
+                }
+            }
             return;
         }
-        if (autoReadyTimer.milliseconds() >= AUTO_SHOOT_SETTLE_MS) autoFeed = true;
+        autoShootStatus = String.format("waiting: settling (%.0f / %.0f ms)",
+                autoReadyTimer.milliseconds(), AUTO_SHOOT_SETTLE_MS);
+        if (autoReadyTimer.milliseconds() >= AUTO_SHOOT_SETTLE_MS) {
+            autoFeed = true;
+            autoShootStatus = "SHOOTING (let go of RT / RB to stop)";
+        }
     }
 
     // ===== RUMBLE =====

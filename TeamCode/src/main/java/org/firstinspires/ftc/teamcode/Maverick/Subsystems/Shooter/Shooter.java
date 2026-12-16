@@ -53,13 +53,21 @@ public class Shooter {
     // goal misses in the direction it's moving. To cancel that, the turret aims at a "virtual" goal shifted
     // AGAINST the robot's motion: goal - velocity x flight time. Turning the robot is countered too: the
     // turret is turned the opposite way ahead of time, so it doesn't lag behind while the robot spins.
+    // MOVING_SHOT_COMP turns it on in EVERY OpMode (autos too). TeleOp turns it on for itself through
+    // teleopMovingComp (Robot.MOVING_SHOT_COMP_TELEOP), so the autos keep their own (off) setting.
     public static boolean MOVING_SHOT_COMP = false;     // false = aim straight at the goal (old behaviour)
+    // Below this speed the robot counts as stopped: no lead, so odometry jitter while standing still can't
+    // wiggle the aim. Above it the lead grows smoothly from 0 (no jump at the threshold).
+    public static double MIN_LEAD_SPEED_IN_S = 2.0;
     public static double LEAD_GAIN = 1.0;               // 1 = full lead; lower if it over-corrects, 0 = off
     public static double BALL_SPEED_IN_PER_S = 150.0;   // ball's average speed toward the goal: flight time = distance / this.
     // Shots land BEHIND the motion -> lower it; AHEAD -> raise it.
     public static boolean LEAD_ADJUSTS_RPM = true;      // also take the speed from the virtual goal's distance
     // (driving toward the goal -> a bit less rpm)
-    public static double TURN_LEAD_S = 0.08;            // turret turns against the robot's rotation this far ahead (s); 0 = off
+    // turret turns against the robot's rotation this far ahead (s); 0 = off. Off now: the turret's tracking
+    // feedforward (Turret.TRACKING_FF) already keeps up with the robot turning, and this on top of it, from a
+    // smoothed (late) turn rate, kept leading after the robot stopped turning = overshoot.
+    public static double TURN_LEAD_S = 0.0;
     public static double VELOCITY_SMOOTHING = 0.3;      // 0-1: share of each new velocity reading used (1 = raw, noisier)
     public static double MAX_VALID_SPEED_IN_S = 150.0;  // faster than this = a pose reset (D-pad down), not motion: ignored
 
@@ -75,6 +83,9 @@ public class Shooter {
     // true = use ShooterCalculator's per-distance turret angle biases. Only TeleOp (Robot.java) sets this;
     // it stays false in the autos, which have their own trims.
     public boolean useTeleopAngleBias = false;
+    // TeleOp sets this every loop (Robot.MOVING_SHOT_COMP_TELEOP): shooting-while-moving compensation for
+    // this OpMode only. Not static, so it can't leak into an auto run afterwards.
+    public boolean teleopMovingComp = false;
     private double angleBiasRad = 0.0;   // the bias used this loop, for telemetry
     // TeleOp sets this every loop: true while aiming at the top CELL (cell B). Turns on the top-close rpm trim.
     public boolean teleopTopCell = false;
@@ -109,14 +120,21 @@ public class Shooter {
         updateVelocity();
 
         // Shooting while moving: aim at the goal shifted against the robot's velocity (see MOVING_SHOT_COMP).
+        // Recomputed every loop from the live pose and speed, so the aim AND the shot map rpm (from the virtual
+        // goal's distance, LEAD_ADJUSTS_RPM) follow the robot while it moves, and settle back onto the real
+        // goal as it stops (speed falls under MIN_LEAD_SPEED_IN_S -> lead 0) and keep updating after.
+        boolean movingComp = movingCompOn();
         double aimX = targetX, aimY = targetY;
         leadIn = 0.0;
-        if (MOVING_SHOT_COMP && BALL_SPEED_IN_PER_S > 1.0) {
+        double speed = Math.hypot(velX, velY);
+        if (movingComp && BALL_SPEED_IN_PER_S > 1.0 && speed > MIN_LEAD_SPEED_IN_S) {
+            double scale = (speed - MIN_LEAD_SPEED_IN_S) / speed;   // ramps from 0 above the "stopped" speed
+            double vx = velX * scale, vy = velY * scale;
             double dist = Math.hypot(targetX - drive.getX(), targetY - drive.getY());
             for (int i = 0; i < 2; i++) {   // flight time depends on the distance to the virtual goal: refine once
                 double flightS = dist / BALL_SPEED_IN_PER_S;
-                aimX = targetX - LEAD_GAIN * velX * flightS;
-                aimY = targetY - LEAD_GAIN * velY * flightS;
+                aimX = targetX - LEAD_GAIN * vx * flightS;
+                aimY = targetY - LEAD_GAIN * vy * flightS;
                 dist = Math.hypot(aimX - drive.getX(), aimY - drive.getY());
             }
             leadIn = Math.hypot(aimX - targetX, aimY - targetY);
@@ -127,7 +145,7 @@ public class Shooter {
                 ? ShooterCalculator.angleBiasRad(Math.hypot(aimX - drive.getX(), aimY - drive.getY())) : 0.0;
 
         // turning: turn the turret the opposite way ahead of time so it keeps up
-        turnLeadRad = MOVING_SHOT_COMP ? -velHeading * TURN_LEAD_S : 0.0;
+        turnLeadRad = movingComp ? -velHeading * TURN_LEAD_S : 0.0;
         // Every offset (vision, TeleOp angle bias, turretBias / auto trims, turning lead) goes INTO the solve, so
         // the shortest-turn choice and the travel limits apply to the real setpoint. (They used to be added
         // after it, so a trim near a limit could be clipped off.)
@@ -203,6 +221,11 @@ public class Shooter {
             }
         }
         lastX = x; lastY = y; lastHeading = h; lastT = t;
+    }
+
+    /** Shooting-while-moving compensation on: everywhere (MOVING_SHOT_COMP) or just this TeleOp run. */
+    public boolean movingCompOn() {
+        return MOVING_SHOT_COMP || teleopMovingComp;
     }
 
     /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
@@ -317,10 +340,13 @@ public class Shooter {
         if (useTeleopAngleBias) telemetry.addData("Angle bias (TeleOp)", "%+.1f deg (+ = left)", Math.toDegrees(angleBiasRad));
         if (useTeleopAngleBias) telemetry.addData("Top close trim (TeleOp)", teleopTopCell
                 ? String.format("%+.0f rpm", topCloseTrimRpm) : "off (bottom CELL)");
-        telemetry.addData("Moving shot", MOVING_SHOT_COMP
+        telemetry.addData("Moving shot", movingCompOn()
                 ? String.format("speed %.0f in/s, aim shifted %.1f in | turning %.0f deg/s, turret lead %+.1f deg",
                 Math.hypot(velX, velY), leadIn, Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
                 : "OFF (MOVING_SHOT_COMP)");
+        telemetry.addData("Turret tracking", "target moving %.0f deg/s, turret %.0f deg/s%s",
+                Math.toDegrees(turret.getTargetRateRadPerSec()), Math.toDegrees(turret.getVelocityRadPerSec()),
+                Turret.TRACKING_FF ? "" : " (feedforward OFF)");
         telemetry.addData("Turret", "%.1f / %.1f deg%s",
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(turretSetpointRad),
                 calculatedShot.reachable ? "" : " (target outside turret travel)");
