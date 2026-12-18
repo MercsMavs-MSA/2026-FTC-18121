@@ -298,6 +298,7 @@ public class Robot extends OpMode {
             spotDrive.cancelNow(follower);        // a trip planned from the old pose is wrong now
             llPose.reset();                       // the jump isn't real motion
             wallFix.reset();
+            wallFix.resetDrift();                 // x, y and heading are exact again: drift budgets from 0
             gamepad1.rumbleBlips(1);
         }
         // Circle (B) on either gamepad toggles the flower

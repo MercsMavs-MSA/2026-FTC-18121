@@ -86,6 +86,11 @@ public class Vision {
 
     private final Limelight3A limelight;
     private final ElapsedTime clock = new ElapsedTime();
+    // The camera status line (pipeline / fps) is a network request to the Limelight that waits for the reply,
+    // so it's only asked for every STATUS_EVERY_MS; the loop shows the last answer in between.
+    public static double STATUS_EVERY_MS = 250.0;
+    private final ElapsedTime statusTimer = new ElapsedTime();
+    private String statusLine = null;   // null = not asked yet
 
     // {time s, x, y, heading rad, turret rad}: where the robot and turret were, to match old frames to
     private final ArrayDeque<double[]> history = new ArrayDeque<>();
@@ -302,13 +307,17 @@ public class Vision {
         telemetry.addData("Vision tags", "seen %s | using %s", idsSeen,
                 expectedFirstId < 0 ? "-" : expectedFirstId + "-" + (expectedFirstId + TAGS_PER_CELL - 1)
                         + " (middle " + (expectedFirstId + 1) + ", " + (expectedFirstId + 2) + ")");
-        try {
-            LLStatus st = limelight.getStatus();
-            telemetry.addData("Vision camera", "pipeline %d (%s), %.0f fps | code expects pipeline %d",
-                    st.getPipelineIndex(), st.getPipelineType(), st.getFps(), PIPELINE);
-        } catch (Exception e) {
-            telemetry.addData("Vision camera", "status unavailable: %s", e.getMessage());
+        if (statusLine == null || statusTimer.milliseconds() >= STATUS_EVERY_MS) {
+            statusTimer.reset();
+            try {
+                LLStatus st = limelight.getStatus();
+                statusLine = String.format("pipeline %d (%s), %.0f fps | code expects pipeline %d",
+                        st.getPipelineIndex(), st.getPipelineType(), st.getFps(), PIPELINE);
+            } catch (Exception e) {
+                statusLine = "status unavailable: " + e.getMessage();
+            }
         }
+        telemetry.addData("Vision camera", statusLine);
     }
 
     private static String describeIds(List<LLResultTypes.FiducialResult> tags) {
