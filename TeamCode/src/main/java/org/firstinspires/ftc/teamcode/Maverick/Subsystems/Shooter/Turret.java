@@ -96,11 +96,8 @@ public class Turret {
         turretMotor.setPower(0);
     }
 
-    /** The turret is pointing at currentAngleRad right now: reset the encoder to 0 and count from this angle. */
     public void zeroAt(double currentAngleRad) {
-        turretMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);   // fresh zero every time it zeros
-        turretMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        offsetTicks = currentAngleRad / (2.0 * Math.PI) * TICKS_PER_TURRET_REV;
+        offsetTicks = currentAngleRad / (2.0 * Math.PI) * TICKS_PER_TURRET_REV - turretMotor.getCurrentPosition();
         angleRad = currentAngleRad;
         targetRad = currentAngleRad;
         profileRad = Double.NaN;   // the smooth aim restarts from the new angle
@@ -114,11 +111,6 @@ public class Turret {
     public void stop() {
         enabled = false;
         writePower(0);
-    }
-
-    /** true = no brake, so the turret can be turned by hand (TeleOp INIT); false = brake (normal). */
-    public void setLimp(boolean limp) {
-        turretMotor.setZeroPowerBehavior(limp ? DcMotor.ZeroPowerBehavior.FLOAT : DcMotor.ZeroPowerBehavior.BRAKE);
     }
 
     public void update() {
