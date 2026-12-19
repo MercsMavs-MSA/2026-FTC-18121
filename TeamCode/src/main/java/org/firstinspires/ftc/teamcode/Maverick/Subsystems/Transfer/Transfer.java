@@ -25,20 +25,20 @@ public class Transfer {
 
     public static double TRANSFER_MAX_POWER = 1.0;
     public static double TRANSFER_REVERSE_POWER = -1.0;
-    public static double INTAKING_POWER = 0.75;   // transfer power while intaking (was TRANSFER_MAX_POWER * 0.75)
+    public static double INTAKING_POWER = 0.65;   // transfer power while intaking (was TRANSFER_MAX_POWER * 0.75)
     // false: while only intaking, the feed wheels (the 2.5 in wheels right before the shooter, transferMotor)
     // stay OFF; the intake motor alone brings the balls in. They run only when feeding / outtaking.
     // true: the old way, they run at INTAKING_POWER (or the auto's setIntakePower) while intaking.
-    public static boolean FEED_WHEELS_WHILE_INTAKING = false;
+    public static boolean FEED_WHEELS_WHILE_INTAKING = true;
 
     public static double GATE_CLOSED_POSITION = 0.185;
     public static double GATE_OPEN_POSITION = 0.26;
 
     // TeleOp tap feed: transfer power while the operator holds the feed button.
-    public static double TAP_FEED_POWER = 1.0;
+    public static double TAP_FEED_POWER = 0.5;
     // If intaking starts while the gate is open, the transfer waits this long for the gate to close first,
     // so the ball sitting at the gate isn't pushed into the flywheel.
-    public static double GATE_CLOSE_WAIT_MS = 200.0;
+    public static double GATE_CLOSE_WAIT_MS = 150.0;
 
     // ===== FEEDING (autos only). Times are from the moment the gate starts opening =====
     // 1. BACK OFF: run the transfer in reverse for BACKOFF_MS to pull the stored pollen down off the gate.
@@ -47,7 +47,7 @@ public class Transfer {
     // 2. WAIT: transfer off until FEED_DELAY_MS, so the gate finishes moving out of the way.
     public static double FEED_DELAY_MS = 450.0;     // must be >= BACKOFF_MS (if not, feeding starts right after the back-off)
     // 3. FEED: push the pollen into the shooter.
-    public static double FEED_POWER = 0.95;   // transfer power while feeding (1.0 = max)
+    public static double FEED_POWER = 1;   // transfer power while feeding (1.0 = max)
 
     // When feeding stops, keep the gate open and the transfer pushing this long first, so a ball that is
     // halfway through goes into the flywheel instead of the gate closing on it and jamming. 0 = close at once.
