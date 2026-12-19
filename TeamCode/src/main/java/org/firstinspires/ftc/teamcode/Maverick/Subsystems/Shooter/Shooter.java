@@ -46,7 +46,7 @@ public class Shooter {
     public static boolean FIXED_SHOT_HOLDS_TURRET = true;
 
     // IDLE ROLL: when not shooting, keep the flywheel turning slowly so spin-up starts from here, not 0.
-    public static double IDLE_RPM = 1500.0;      // true wh eel rpm; 0 = coast to a stop when idle
+    public static double IDLE_RPM = 2250.0;      // true wheel rpm; 0 = coast to a stop when idle
 
     // ===== SHOOTING WHILE MOVING (all editable live in Panels / Dashboard) =====
     // A ball leaves the robot carrying the robot's own velocity, so a moving robot that aims straight at the
@@ -100,7 +100,7 @@ public class Shooter {
     public boolean useTeleopAngleBias = false;
     // TeleOp sets this every loop (Robot.MOVING_SHOT_COMP_TELEOP): shooting-while-moving compensation for
     // this OpMode only. Not static, so it can't leak into an auto run afterwards.
-    public boolean teleopMovingComp = false;
+    public boolean teleopMovingComp = true;
     private double angleBiasRad = 0.0;   // the bias used this loop, for telemetry
     // TeleOp sets this every loop: true while aiming at the top CELL (cell B). Turns on the top-close rpm trim.
     public boolean teleopTopCell = false;
