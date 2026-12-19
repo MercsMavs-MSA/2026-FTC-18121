@@ -377,8 +377,10 @@ public class Shooter {
         telemetry.addData("Turret tracking", "target moving %.0f deg/s, turret %.0f deg/s%s",
                 Math.toDegrees(turret.getTargetRateRadPerSec()), Math.toDegrees(turret.getVelocityRadPerSec()),
                 Turret.TRACKING_FF ? "" : " (feedforward OFF)");
-        telemetry.addData("Turret", "%.1f / %.1f deg%s",
+        telemetry.addData("Turret", "%.1f / %.1f deg%s%s",
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(turretSetpointRad),
+                turret.isSideSwitching() ? " (FAST SIDE SWITCH: wire limit)"
+                        : turret.aimProfile ? String.format(" (smooth aim at %.1f)", Math.toDegrees(turret.getAimSetpointRad())) : "",
                 calculatedShot.reachable ? "" : " (target outside turret travel)");
         telemetry.addData("Flywheel", "%.0f / %.0f rpm", flywheel.getRpm(), flywheel.getTargetRpm());
         telemetry.addData("Flywheel Speed", flywheel.getRpm());

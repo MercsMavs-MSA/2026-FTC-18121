@@ -380,6 +380,8 @@ public class Robot extends OpMode {
         shooter.setTarget(TARGET_X, TARGET_Y);
         shooter.teleopTopCell = hiveState == FieldConstants.HiveState.B;   // top CELL: top-close rpm trim on
         shooter.teleopMovingComp = MOVING_SHOT_COMP_TELEOP;                 // shoot while moving: lead the aim + rpm
+        shooter.aimWhileIdle = ALWAYS_AIM_TELEOP;                           // keep aiming between shots
+        shooter.getTurret().aimProfile = SLOW_AIM_TELEOP;                   // smooth, speed-limited aiming
 
         // Odometry aims; vision (if on) nudges the aim onto the up CELL's tags.
         if (USE_VISION && vision != null) {
@@ -450,9 +452,22 @@ public class Robot extends OpMode {
     // the real goal as it stops, and keeps updating after. Tune with Shooter.BALL_SPEED_IN_PER_S / LEAD_GAIN.
     public static boolean MOVING_SHOT_COMP_TELEOP = true;
     public static double AUTO_SHOOT_RPM = 40.0;           // same band the autos wait for (Flower_2Tip_auto.READY_RPM)
-    public static double AUTO_SHOOT_SETTLE_MS = 100.0;    // must stay in the band this long, so one noisy reading can't fire it
+    public static double AUTO_SHOOT_SETTLE_MS = 50.0;     // must stay in the band this long, so one noisy reading can't fire it
+    // GATE PRE-OPEN: the gate's FEED_DELAY_MS wait (gate opening) used to start only once the flywheel was at
+    // speed. Now, while RT / RB is held, the gate opens once the flywheel is within GATE_PREOPEN_RPM of its
+    // target, with the transfer and intake STOPPED (Transfer HOLD_OPEN) so no ball goes in early. By the time
+    // the flywheel is ready the gate is already open, so feeding starts at once. Let go = gate closes.
+    public static boolean GATE_PREOPEN = true;
+    public static double GATE_PREOPEN_RPM = 300.0;
+    // ALWAYS AIM (TeleOp): the turret keeps aiming at the goal while not shooting (instead of parking home),
+    // so it's already on target when RT is pulled. SLOW_AIM: it moves there smoothly at Turret.AIM_MAX_SPEED_DEG_S
+    // (speeding up / slowing down at Turret.AIM_ACCEL_DEG_S2) instead of snapping. TeleOp only: the autos keep
+    // their own (fast, park home) aiming.
+    public static boolean ALWAYS_AIM_TELEOP = true;
+    public static boolean SLOW_AIM_TELEOP = true;
     public static boolean AUTO_SHOOT_NEEDS_AIM = true;    // also wait for the turret to be aimed (fixed shot never waits)
     private boolean autoFeed = false;                     // AUTO SHOOT is feeding this loop
+    private boolean gatePreopen = false;                  // RT held, flywheel nearly there: gate open, transfer stopped
     private final ElapsedTime autoReadyTimer = new ElapsedTime();   // time the flywheel has been in the band
 
     // "Auto shoot" telemetry line: what auto shoot is doing / waiting for right now, so a driver holding RT
@@ -464,6 +479,7 @@ public class Robot extends OpMode {
                 || (TWO_DRIVER && (gamepad2.right_trigger > 0.5 || gamepad2.right_bumper));
         if (!AUTO_SHOOT || !revHeld || spotDriving) {
             autoFeed = false;          // let go (or the X auto-drive owns feeding): stop at once
+            gatePreopen = false;
             autoReadyTimer.reset();
             autoShootStatus = !AUTO_SHOOT ? "OFF (Robot.AUTO_SHOOT)"
                     : spotDriving ? "X auto-drive is shooting" : "idle (hold RT to shoot)";
@@ -480,12 +496,14 @@ public class Robot extends OpMode {
         double rpm = shooter.getFlywheel().getRpm();
         boolean inBand = shooter.isShooting() && target > 0
                 && Math.abs(target - rpm) <= AUTO_SHOOT_RPM;
+        // gate pre-open: once nearly at speed, open the gate (transfer stopped) and keep it open for this hold
+        if (GATE_PREOPEN && shooter.isShooting() && target > 0 && rpm >= target - GATE_PREOPEN_RPM) gatePreopen = true;
         boolean aimed = !AUTO_SHOOT_NEEDS_AIM || shooter.fixedShot || shooter.isTurretAimed();
         if (!(inBand && aimed)) {
             autoReadyTimer.reset();
             if (!inBand) {
-                autoShootStatus = String.format("waiting: rpm %.0f / %.0f (needs within %.0f)",
-                        rpm, target, AUTO_SHOOT_RPM);
+                autoShootStatus = String.format("waiting: rpm %.0f / %.0f (needs within %.0f)%s",
+                        rpm, target, AUTO_SHOOT_RPM, gatePreopen ? ", gate pre-opened" : "");
             } else {
                 ShooterCalculator.ShotSolution shot = shooter.getShot();
                 if (shot != null && !shot.reachable) {
@@ -572,15 +590,20 @@ public class Robot extends OpMode {
         boolean intakeHeld = gamepad1.left_trigger > 0.5 || gamepad2.left_trigger > 0.5;
         boolean outtakeHeld = gamepad1.left_bumper || gamepad2.left_bumper;
 
+        // gate pre-open (nearly at speed): gate open, transfer AND intake stopped, so no ball goes in early
+        boolean preopen = !feedHeld && !outtakeHeld && gatePreopen;
+
         // Intake: runs with feed (pushes the balls up), otherwise LT / LB
         if (feedHeld) intake.setState(Intake.State.INTAKING);
         else if (outtakeHeld) intake.setState(Intake.State.REVERSING);
+        else if (preopen) intake.setState(Intake.State.OFF);
         else if (intakeHeld) intake.setState(Intake.State.INTAKING);
         else intake.setState(Intake.State.OFF);
 
-        // Transfer: feed wins (opens gate & feeds), then outtake / intake
+        // Transfer: feed wins (opens gate & feeds), then outtake, gate pre-open, intake
         if (feedHeld) transfer.setState(Transfer.State.FEEDING);
         else if (outtakeHeld) transfer.setState(Transfer.State.REVERSING);
+        else if (preopen) transfer.setState(Transfer.State.HOLD_OPEN);
         else if (intakeHeld) transfer.setState(Transfer.State.INTAKING);
         else transfer.setState(Transfer.State.OFF);
 
@@ -591,7 +614,7 @@ public class Robot extends OpMode {
         controlStatus = String.format("driver %s | operator %s%s | gate %s",
                 outtakeHeld ? "OUTTAKING" : intakeHeld ? "INTAKING" : "-",
                 revUp ? (fixedShot ? "REV UP (FIXED)" : "REV UP") : "idle",
-                feedHeld ? (autoFeed ? " + AUTO SHOOT" : " + FEEDING") : "",
+                feedHeld ? (autoFeed ? " + AUTO SHOOT" : " + FEEDING") : preopen ? " + GATE PRE-OPEN" : "",
                 transfer.isGateOpen() ? "OPEN" : "CLOSED");
         return revUp || feedHeld;
     }
@@ -636,8 +659,13 @@ public class Robot extends OpMode {
                 shooter.idleShooter();
                 break;
             case SPIN_UP:
-                intake.setState(intakeHeld ? Intake.State.INTAKING : Intake.State.OFF);
-                transfer.setState(intakeHeld ? Transfer.State.INTAKING : Transfer.State.OFF);
+                if (gatePreopen) {   // nearly at speed: gate open, transfer AND intake stopped (no ball goes in early)
+                    intake.setState(Intake.State.OFF);
+                    transfer.setState(Transfer.State.HOLD_OPEN);
+                } else {
+                    intake.setState(intakeHeld ? Intake.State.INTAKING : Intake.State.OFF);
+                    transfer.setState(intakeHeld ? Transfer.State.INTAKING : Transfer.State.OFF);
+                }
                 shooter.startShooter();
                 break;
             case FEEDING:
@@ -653,7 +681,7 @@ public class Robot extends OpMode {
         }
 
         controlStatus = robotState + (spotShoot ? " (AUTO-DRIVE SPOT)" : fixedShot ? " (FIXED SHOT)" : "")
-                + (autoFeed ? " (AUTO SHOOT)" : "");
+                + (autoFeed ? " (AUTO SHOOT)" : robotState == RobotState.SPIN_UP && gatePreopen ? " (GATE PRE-OPEN)" : "");
         return robotState == RobotState.SPIN_UP || robotState == RobotState.FEEDING;
     }
 

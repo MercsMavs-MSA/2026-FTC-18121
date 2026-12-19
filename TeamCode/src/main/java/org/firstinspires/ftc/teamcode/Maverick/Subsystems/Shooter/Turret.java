@@ -50,6 +50,23 @@ public class Turret {
     public static double LIMIT_CREEP_POWER = 0.15;
     public static double LIMIT_DECEL_DEG_S2 = 4000.0;
 
+    // ===== SLOW, SMOOTH AIM (aimProfile, TeleOp sets it from Robot.SLOW_AIM_TELEOP) =====
+    // Instead of driving straight at a new target (a snap), the turret follows a moving setpoint that speeds up
+    // at AIM_ACCEL_DEG_S2, cruises at AIM_MAX_SPEED_DEG_S at most, and slows down to arrive exactly on the goal
+    // with no overshoot. When the goal itself moves (robot driving / turning) the setpoint moves with it, so
+    // it stays on target. AIM_DEADBAND_DEG (tighter than DEADBAND_DEG) is used with it, for accuracy.
+    // Slower / smoother -> lower the speed or acceleration. Turret buzzes when still -> raise AIM_DEADBAND_DEG.
+    public static double AIM_MAX_SPEED_DEG_S = 180.0;
+    public static double AIM_ACCEL_DEG_S2 = 720.0;
+    public static double AIM_DEADBAND_DEG = 1.0;
+    // SIDE SWITCH (the wire limits): when the goal passes a wire limit, the aim flips to the same direction on
+    // the other side (almost a full turn the other way, so the wires never wrap past the limit). That flip
+    // is a jump of the goal of more than SIDE_SWITCH_DEG in one loop: it's done as a FAST snap (full power,
+    // like before), then the smooth aim takes over again once the turret is within SNAP_DONE_DEG of the goal.
+    public static boolean FAST_SIDE_SWITCH = true;
+    public static double SIDE_SWITCH_DEG = 90.0;
+    public static double SNAP_DONE_DEG = 10.0;
+
     public static double handoffAngleRad = 0.0; // turret angle saved at the end of auto, read by teleop
 
     private final DcMotorEx turretMotor;
@@ -65,6 +82,10 @@ public class Turret {
     private double lastTargetRad = Double.NaN;   // NaN = no previous target (just enabled)
     private double lastUpdateS = 0.0;
     private double targetRateRadPerSec = 0.0;    // smoothed speed of the target angle
+    public boolean aimProfile = false;           // slow, smooth aim (see AIM_*); not static: TeleOp only
+    private double profileRad = Double.NaN;      // the profiled setpoint (NaN = start from the turret's angle)
+    private double profileVel = 0.0;             // its speed, rad/s
+    private boolean sideSwitching = false;       // a fast snap to the other side of the wire limits is running
 
     public Turret(HardwareMap hardwareMap) {
         turretMotor = hardwareMap.get(DcMotorEx.class, "turretMotor");
@@ -79,6 +100,7 @@ public class Turret {
         offsetTicks = currentAngleRad / (2.0 * Math.PI) * TICKS_PER_TURRET_REV - turretMotor.getCurrentPosition();
         angleRad = currentAngleRad;
         targetRad = currentAngleRad;
+        profileRad = Double.NaN;   // the smooth aim restarts from the new angle
     }
 
     public void setTargetAngle(double rad) {
@@ -103,8 +125,16 @@ public class Turret {
         if (!enabled) {
             lastTargetRad = Double.NaN;
             targetRateRadPerSec = 0.0;
+            profileRad = Double.NaN;
+            sideSwitching = false;
             writePower(0);
             return;
+        }
+
+        // wire side switch: the goal jumped to the other side of the limits this loop -> fast snap there
+        if (FAST_SIDE_SWITCH && aimProfile && !Double.isNaN(lastTargetRad)
+                && Math.abs(targetRad - lastTargetRad) > Math.toRadians(SIDE_SWITCH_DEG)) {
+            sideSwitching = true;
         }
 
         // how fast the target angle is moving (from the setpoint change since last loop)
@@ -118,11 +148,29 @@ public class Turret {
         }
         lastTargetRad = targetRad;
 
+        // what the turret drives to this loop: the goal itself, or the smooth profiled setpoint
+        double setpoint = targetRad;
         double rate = TRACKING_FF ? targetRateRadPerSec : 0.0;
+        double deadband = DEADBAND_DEG;
+        if (aimProfile && sideSwitching && Math.abs(targetRad - angleRad) < Math.toRadians(SNAP_DONE_DEG)) {
+            sideSwitching = false;   // arrived on the other side: smooth aim again, starting from here
+            profileRad = angleRad;
+            profileVel = 0.0;
+        }
+        if (aimProfile && !sideSwitching) {
+            updateProfile(dt);
+            setpoint = profileRad;
+            rate = TRACKING_FF ? profileVel : 0.0;
+            deadband = AIM_DEADBAND_DEG;
+        } else {
+            // plain (fast) aim: no profile, or a side switch snap (straight at the goal, full speed)
+            profileRad = Double.NaN;
+            if (!aimProfile) sideSwitching = false;
+        }
         double ff = kV * rate;                          // keep up with a moving target
-        double error = targetRad - angleRad;
+        double error = setpoint - angleRad;
         double power;
-        if (Math.abs(error) > Math.toRadians(DEADBAND_DEG)) {
+        if (Math.abs(error) > Math.toRadians(deadband)) {
             // damping on the speed difference from the target: brakes as the target stops, doesn't fight tracking
             power = kP * error - kD * (velocityRadPerSec - rate) + kS * Math.signum(error) + ff;
         } else {
@@ -143,6 +191,41 @@ public class Turret {
 
         writePower(power);
     }
+
+    /**
+     * Moves the profiled setpoint toward the goal: the speed it wants is the goal's own speed plus a catch-up
+     * speed that shrinks as it gets close (so it can stop exactly there at AIM_ACCEL_DEG_S2), capped at
+     * AIM_MAX_SPEED_DEG_S; the actual speed changes by at most AIM_ACCEL_DEG_S2.
+     */
+    private void updateProfile(double dt) {
+        double vMax = Math.toRadians(Math.max(AIM_MAX_SPEED_DEG_S, 1.0));
+        double acc = Math.toRadians(Math.max(AIM_ACCEL_DEG_S2, 1.0));
+        if (Double.isNaN(profileRad) || dt <= 0 || dt > 0.2) {
+            // start from where the turret really is, moving as it is
+            if (Double.isNaN(profileRad)) {
+                profileRad = angleRad;
+                profileVel = Range.clip(velocityRadPerSec, -vMax, vMax);
+            }
+            return;
+        }
+        double err = targetRad - profileRad;
+        double catchUp = Math.signum(err) * Math.min(vMax, Math.sqrt(2.0 * acc * Math.abs(err)));
+        double want = Range.clip(targetRateRadPerSec + catchUp, -vMax, vMax);
+        profileVel += Range.clip(want - profileVel, -acc * dt, acc * dt);
+        double next = profileRad + profileVel * dt;
+        // arrived (stepped over the goal): sit on it, moving with it
+        if ((err > 0 && next >= targetRad) || (err < 0 && next <= targetRad) || err == 0) {
+            next = targetRad;
+            profileVel = Range.clip(targetRateRadPerSec, -vMax, vMax);
+        }
+        profileRad = Range.clip(next, softMinRad(), softMaxRad());
+    }
+
+    /** The setpoint the turret is driving to this loop (the profiled one with aimProfile on). */
+    public double getAimSetpointRad() { return aimProfile && !Double.isNaN(profileRad) ? profileRad : targetRad; }
+
+    /** True while a fast snap to the other side of the wire limits is running (smooth aim off for it). */
+    public boolean isSideSwitching() { return sideSwitching; }
 
     /** Slows / brakes power heading toward a wire limit (see LIMIT_SLOWDOWN). */
     private double limitSlowdown(double power) {
