@@ -47,7 +47,7 @@ public final class FieldConstants {
 
     // ---------------- TeleOp start pose when no auto ran (testing) ----------------
 //    public static final double RED_TEST_START_X = 55.3, RED_TEST_START_Y =8.0, RED_TEST_START_DEG = 90.0;
-    public static final double RED_TEST_START_X = 55.1767, RED_TEST_START_Y =8.2058, RED_TEST_START_DEG = 180; //55.1767, 8.2058, 180
+    public static final double RED_TEST_START_X = 55.1767, RED_TEST_START_Y =8.2058, RED_TEST_START_DEG = 0; //was 180 (front toward the red wall); the robot is placed with its front toward the BLUE wall
 
 
     // ---------------- Odometry reset pose (driver's D-pad down): see OdometryReset.java (Panels) ----------------
