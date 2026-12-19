@@ -175,6 +175,7 @@ public class Robot extends OpMode {
         transfer = new Transfer(hardwareMap);
         shooter = new Shooter(hardwareMap, drive);
         shooter.useTeleopAngleBias = true;   // TeleOp only: ShooterCalculator.Angle*ShotMap turret biases
+        shooter.getTurret().setLimp(true);   // INIT: turn the shooter straight BACK by hand; START zeros it there
         if (USE_VISION) vision = new Vision(hardwareMap);
         llPose = new LimelightPoseCorrection(hardwareMap);   // does nothing to the pose while ENABLED is false
         brownout = new BrownoutGuard(hardwareMap);
@@ -210,6 +211,7 @@ public class Robot extends OpMode {
                             : handoff.isFresh() ? " (auto pose turned off with Y)   Y = use the auto's pose"
                             : " (auto pose not used: " + handoff.staleReason() + ")   Y = use it anyway");
         }
+        telemetry.addData("TURRET", "point the shooter straight BACK before START (it is zeroed there)");
         telemetry.addData("Odometry", startPoseSet ? "SET"
                 : drive.isOdometryReady() ? "setting..." : "Pinpoint " + drive.odometryStatus() + ": waiting");
         drive.addTelemetry(telemetry);
@@ -263,7 +265,11 @@ public class Robot extends OpMode {
         matchTimer.reset();   // the 2:01 clock starts at START
         drive.setDriverForward(FieldConstants.driverForwardRad(ALLIANCE));
         follower.setPose(new Pose(drive.getX(), drive.getY(), drive.getHeadingRad()));
-        shooter.getTurret().zeroAt(useAutoPose ? handoff.turretRad : 0.0);   // test start: turret at home
+        // Turret: ALWAYS zeroed here, at home. The shooter must point straight BACK when START is pressed
+        // (the saved turret angle from an auto / an earlier TeleOp run is not used).
+        shooter.getTurret().setLimp(false);
+        shooter.getTurret().zeroAt(0.0);
+        for (LynxModule hub : hubs) hub.clearBulkCache();   // the next read sees the reset encoder, not an old count
         intake.start();
         flowerTimer.reset();   // the flower starts moving now; the shooter waits FLOWER_CLEAR_S
         transfer.start();
