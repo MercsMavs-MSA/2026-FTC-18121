@@ -96,6 +96,11 @@ public class Robot extends OpMode {
     public static FieldConstants.Alliance ALLIANCE = FieldConstants.Alliance.RED;   // pick in INIT: X = blue, B = red
     public static boolean USE_FIELD_TARGET = true;   // false: aim at TARGET_X / TARGET_Y as set (testing)
 
+    // At START the flower moves first; the turret and flywheel do nothing until it has had this long, so the
+    // turret can't aim into it. Same as the autos (Flower_2Tip_auto.FLOWER_CLEAR_S).
+    public static double FLOWER_CLEAR_S = 1.63;
+    private final ElapsedTime flowerTimer = new ElapsedTime();
+
     // AUTO CELL: aim at the CELL on our half of the field (split at y = 72, between the two CELLs).
     // false = manual: right stick press switches the CELL.
     public static boolean AUTO_CELL = true;
@@ -260,6 +265,7 @@ public class Robot extends OpMode {
         follower.setPose(new Pose(drive.getX(), drive.getY(), drive.getHeadingRad()));
         shooter.getTurret().zeroAt(useAutoPose ? handoff.turretRad : 0.0);   // test start: turret at home
         intake.start();
+        flowerTimer.reset();   // the flower starts moving now; the shooter waits FLOWER_CLEAR_S
         transfer.start();
         gamepad1.bWasPressed();   // discard the INIT "B = red" press so it doesn't toggle the flower
         gamepad2.bWasPressed();
@@ -392,7 +398,9 @@ public class Robot extends OpMode {
         } else {
             shooter.setAimCorrection(0.0);
         }
-        shooter.update();
+        boolean flowerClear = flowerTimer.seconds() >= FLOWER_CLEAR_S;
+        if (flowerClear) shooter.update();   // turret + flywheel do nothing until the flower has moved
+        else telemetry.addData("Flower", "moving: shooter locked %.1f / %.1f s", flowerTimer.seconds(), FLOWER_CLEAR_S);
         updateReadyRumble();
         // TESTING: light bar (ControllerLights): purple auto-driving, green ready, yellow revving, else alliance
         lights.update(gamepad1, gamepad2, ALLIANCE, spotDrive.isDriving(), shooter.isShooting(),
