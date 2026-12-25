@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive;
 
 import com.pedropathing.api.Paths;
+import com.pedropathing.config.Modifier;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
@@ -10,6 +11,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.Maverick.FieldConstants;
 import org.firstinspires.ftc.teamcode.Maverick.ShootingSpots;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,8 +19,9 @@ import java.util.List;
 /**
  * TESTING: TeleOp auto-drive to a shooting spot. Settings and controls: ShootingSpots (Panels).
  *
- * Hold the drive button: Pedro drives to the chosen spot (going around the HIVE stands and FLOWERS), then
- * holds it while the button stays held. Releasing the button, moving a stick, the timeout or getting stuck
+ * Hold the drive button: Pedro drives to the chosen spot (the straight line, or around the HIVE stands and
+ * FLOWERS by the shortest way), turning to the spot's heading on the way, then holds it while the button
+ * stays held. It revs on the way but only feeds once it has really arrived and stopped (see wantsFeed). Releasing the button, moving a stick, the timeout or getting stuck
  * cancels it and gives the drivetrain back to the sticks. No rumble (rumble is for shooting only).
  */
 public class ShootingSpotDrive {
@@ -36,7 +39,10 @@ public class ShootingSpotDrive {
     private boolean doubleTap = false;
     private boolean otherSide = false;
     private double smoothVolts = Double.NaN, lockedVolts = Double.NaN;
-    private double lastX = Double.NaN, lastY, lastT, speedInS = 0;
+    private double lastX = Double.NaN, lastY, lastH, lastT, speedInS = 0, turnDegS = 0;
+    private double distIn = Double.NaN, offDeg = Double.NaN;   // from the spot this loop
+    private boolean settled = false;                           // on the spot and stopped (since settleTimer)
+    private final ElapsedTime settleTimer = new ElapsedTime();
 
     private Pose goal = null;
     private String goalName = "-";
@@ -56,7 +62,7 @@ public class ShootingSpotDrive {
             smoothVolts = Double.isNaN(smoothVolts) ? batteryVolts
                     : smoothVolts + Math.max(0, Math.min(1, ShootingSpots.BATTERY_SMOOTHING)) * (batteryVolts - smoothVolts);
         }
-        trackSpeed(now, drive.getX(), drive.getY());
+        trackSpeed(now, drive.getX(), drive.getY(), drive.getHeadingRad());
 
         boolean driveHeld = ShootingSpots.held(g, ShootingSpots.DRIVE_BUTTON);
         boolean otherHeld = ShootingSpots.held(g, ShootingSpots.OTHER_SIDE_BUTTON);
@@ -109,15 +115,20 @@ public class ShootingSpotDrive {
                     return false;
                 }
                 if (sticksMoved(g)) { cancel(follower, "CANCELLED: stick moved"); return false; }
+                double dist = Math.hypot(goal.x() - drive.getX(), goal.y() - drive.getY());
+                double turnDeg = Math.abs(Math.toDegrees(wrap(goal.heading() - drive.getHeadingRad())));
+                distIn = dist;
+                offDeg = turnDeg;
                 if (state == State.DRIVING) {
-                    double dist = Math.hypot(goal.x() - drive.getX(), goal.y() - drive.getY());
-                    double turnDeg = Math.abs(Math.toDegrees(wrap(goal.heading() - drive.getHeadingRad())));
+                    // Pedro's path is over (or the robot is on the spot): Pedro HOLDS the spot from here. This is
+                    // not "arrived" for shooting: wantsFeed also waits for the robot to be on it and stopped.
                     if ((dist <= ShootingSpots.ARRIVE_IN && turnDeg <= ShootingSpots.ARRIVE_DEG) || follower.atParametricEnd()) {
                         follower.hold(goal);
                         state = State.HOLDING;
                         holdTimer.reset();
                         feeding = false;
-                        status = "HOLDING " + goalName;
+                        settled = false;
+                        status = "HOLDING " + goalName + ", settling";
                     } else if (tripTimer.seconds() > ShootingSpots.TIMEOUT_S) {
                         cancel(follower, String.format("CANCELLED: timeout (%.1f in left)", dist));
                         return false;
@@ -160,20 +171,48 @@ public class ShootingSpotDrive {
     }
 
     /**
-     * True while the balls should be fed: holding the spot, settled, the flywheel at speed (or waited
-     * FEED_SPEED_TIMEOUT_S) and the turret aimed (or waited FEED_AIM_TIMEOUT_S). Once it starts it keeps
-     * feeding until X is let go.
+     * True while the balls should be fed. Never on the way: only once Pedro is holding the spot AND the robot
+     * is really there (SHOOT_POS_TOL_IN / SHOOT_HEADING_TOL_DEG) AND stopped (STOPPED_SPEED_IN_S /
+     * STOPPED_TURN_DEG_S: no skid, slide or turn) for FEED_SETTLE_S, the flywheel at speed (or settled
+     * FEED_SPEED_TIMEOUT_S) and the turret aimed (FEED_AIM_TIMEOUT_S, 0 = always wait for aim). Once it starts
+     * it keeps feeding until X is let go, unless the robot is pushed off the spot: then it pauses and starts
+     * again once settled back on it.
      */
     public boolean wantsFeed(boolean flywheelAtSpeed, boolean turretAimed) {
-        if (!wantsShooter() || state != State.HOLDING) { feeding = false; return false; }
+        if (!wantsShooter() || state != State.HOLDING || Double.isNaN(distIn)) {
+            feeding = false;
+            settled = false;
+            return false;
+        }
+        double tol = ShootingSpots.SHOOT_POS_TOL_IN, tolDeg = ShootingSpots.SHOOT_HEADING_TOL_DEG;
+        boolean stopped = speedInS <= ShootingSpots.STOPPED_SPEED_IN_S && Math.abs(turnDegS) <= ShootingSpots.STOPPED_TURN_DEG_S;
+        boolean onSpot = (distIn <= tol && offDeg <= tolDeg)
+                || (holdTimer.seconds() >= ShootingSpots.POS_TOL_TIMEOUT_S && distIn <= 2 * tol && offDeg <= 2 * tolDeg);
+        if (feeding && (distIn > ShootingSpots.PUSHED_OFF_IN || speedInS > 3 * ShootingSpots.STOPPED_SPEED_IN_S)) {
+            feeding = false;   // pushed off the spot: stop feeding until it has settled back
+            settled = false;
+        }
         if (!feeding) {
-            double t = holdTimer.seconds();
-            boolean speedOk = !ShootingSpots.FEED_WAIT_FOR_SPEED || flywheelAtSpeed || t >= ShootingSpots.FEED_SPEED_TIMEOUT_S;
-            boolean aimOk = !ShootingSpots.FEED_WAIT_FOR_AIM || turretAimed || t >= ShootingSpots.FEED_AIM_TIMEOUT_S;
-            if (t >= ShootingSpots.FEED_SETTLE_S && speedOk && aimOk) {
+            if (stopped && onSpot) {
+                if (!settled) { settled = true; settleTimer.reset(); }
+            } else {
+                settled = false;
+            }
+            double t = settled ? settleTimer.seconds() : 0.0;
+            boolean speedOk = !ShootingSpots.FEED_WAIT_FOR_SPEED || flywheelAtSpeed
+                    || (settled && t >= ShootingSpots.FEED_SPEED_TIMEOUT_S);
+            boolean aimOk = !ShootingSpots.FEED_WAIT_FOR_AIM || turretAimed
+                    || (ShootingSpots.FEED_AIM_TIMEOUT_S > 0 && settled && t >= ShootingSpots.FEED_AIM_TIMEOUT_S);
+            if (settled && t >= ShootingSpots.FEED_SETTLE_S && speedOk && aimOk) {
                 feeding = true;
-            } else if (t >= ShootingSpots.FEED_SETTLE_S) {
-                status = "HOLDING " + goalName + ", waiting for " + (!speedOk && !aimOk ? "speed + aim" : !speedOk ? "speed" : "aim");
+            } else {
+                List<String> wait = new ArrayList<>();
+                if (!onSpot) wait.add(String.format("on spot (%.1f in, %.0f deg off)", distIn, offDeg));
+                if (!stopped) wait.add(String.format("stop (%.0f in/s, %.0f deg/s)", speedInS, Math.abs(turnDegS)));
+                if (settled && t < ShootingSpots.FEED_SETTLE_S) wait.add("settle");
+                if (!speedOk) wait.add("speed");
+                if (!aimOk) wait.add("aim");
+                status = "HOLDING " + goalName + ", revved, waiting for " + String.join(" + ", wait);
             }
         }
         if (feeding) status = "FEEDING at " + goalName;
@@ -202,6 +241,10 @@ public class ShootingSpotDrive {
                 otherSide ? " (OTHER SIDE: right stick)" : " (own side)",
                 Double.isNaN(smoothVolts) ? 0.0 : smoothVolts, ShootingSpots.LOW_BATTERY_VOLTS);
         telemetry.addData("Auto-drive route", route);
+        if (isActive() && !Double.isNaN(distIn)) {
+            telemetry.addData("Auto-drive arrival", "%.1f in, %.0f deg off | %.0f in/s, %.0f deg/s%s",
+                    distIn, offDeg, speedInS, Math.abs(turnDegS), settled ? " | SETTLED" : "");
+        }
         telemetry.addData("Auto-drive shot", !ShootingSpots.SHOOT_AT_SPOT ? "OFF (ShootingSpots.SHOOT_AT_SPOT)"
                 : isActive() ? String.format("%.0f rpm%s", goalRpm, feeding ? ", FEEDING" : "") : "-");
     }
@@ -239,6 +282,8 @@ public class ShootingSpotDrive {
         }
         if (!drive.usingPedroLocalizer()) follower.setPose(startPose);   // Pedro needs the current pose
         follower.follow(buildPath(startPose, pts, goal));
+        distIn = Double.NaN;
+        settled = false;
         route = describe(pts);
         state = State.DRIVING;
         tripTimer.reset();
@@ -254,6 +299,8 @@ public class ShootingSpotDrive {
 
     private void stop(Follower follower, String why) {
         follower.stop();
+        feeding = false;
+        settled = false;
         status = why;
     }
 
@@ -269,12 +316,14 @@ public class ShootingSpotDrive {
         return Math.abs(g.left_stick_x) > t || Math.abs(g.left_stick_y) > t || Math.abs(g.right_stick_x) > t;
     }
 
-    private void trackSpeed(double now, double x, double y) {
+    private void trackSpeed(double now, double x, double y, double h) {
         if (!Double.isNaN(lastX) && now - lastT > 1e-3) {
             double v = Math.hypot(x - lastX, y - lastY) / (now - lastT);
+            double w = Math.toDegrees(wrap(h - lastH)) / (now - lastT);
             speedInS += 0.3 * (v - speedInS);
+            turnDegS += 0.3 * (w - turnDegS);
         }
-        lastX = x; lastY = y; lastT = now;
+        lastX = x; lastY = y; lastH = h; lastT = now;
     }
 
     // ===== path =====
@@ -288,26 +337,57 @@ public class ShootingSpotDrive {
         return pts == null ? null : buildPath(start, pts, goal);
     }
 
-    /** Lines through the waypoints; the heading turns from the start heading to the goal's, by distance. */
+    /**
+     * Lines through the waypoints. The heading turns (the shortest way) from the start heading to the goal's
+     * WHILE driving, by distance, and is done by TURN_DONE_FRACTION of the way, so the robot arrives already
+     * facing the spot's heading (no turning on the spot). The line where the turn ends is split there.
+     */
     private static Path buildPath(Pose start, List<double[]> pts, Pose goal) {
         double total = 0;
         double px = start.x(), py = start.y();
         for (double[] p : pts) { total += Math.hypot(p[0] - px, p[1] - py); px = p[0]; py = p[1]; }
         double h0 = start.heading();
         double dh = wrap(goal.heading() - h0);   // shortest turn
-        Path[] segs = new Path[pts.size()];
+        double turnEnd = total * Math.max(0.05, Math.min(1.0, ShootingSpots.TURN_DONE_FRACTION));   // distance where the turn ends
+        List<Path> segs = new ArrayList<>();
         double done = 0;
         Pose a = start;
-        for (int i = 0; i < pts.size(); i++) {
-            double[] p = pts.get(i);
-            done += Math.hypot(p[0] - a.x(), p[1] - a.y());
-            double hA = h0 + dh * (total > 1e-6 ? (done - Math.hypot(p[0] - a.x(), p[1] - a.y())) / total : 1);
-            double hB = h0 + dh * (total > 1e-6 ? done / total : 1);
+        for (double[] p : pts) {
+            double len = Math.hypot(p[0] - a.x(), p[1] - a.y());
+            double sA = done, sB = done + len;
+            if (turnEnd > sA + 0.5 && turnEnd < sB - 0.5) {   // the turn ends inside this line: split it there
+                double f = (turnEnd - sA) / len;
+                Pose m = new Pose(a.x() + f * (p[0] - a.x()), a.y() + f * (p[1] - a.y()), headingAt(h0, dh, turnEnd, turnEnd));
+                segs.add(Paths.line(a, m).linear(headingAt(h0, dh, sA, turnEnd), m.heading()));
+                a = m;
+                sA = turnEnd;
+            }
+            double hA = headingAt(h0, dh, sA, turnEnd), hB = headingAt(h0, dh, sB, turnEnd);
             Pose b = new Pose(p[0], p[1], hB);
-            segs[i] = Paths.line(a, b).linear(hA, hB);
+            segs.add(Paths.line(a, b).linear(hA, hB));
             a = b;
+            done = sB;
         }
-        return segs.length == 1 ? segs[0] : Paths.path(segs);
+        Path path = segs.size() == 1 ? segs.get(0) : Paths.path(segs.toArray(new Path[0]));
+        return path.with(speedLimits());
+    }
+
+    /**
+     * Pedro speed / acceleration caps for the trip (SPOT_MAX_*), so the wheels don't slip and skid. Pedro
+     * modifiers: on only while this path is followed, then Pedro's own values are back by themselves (the A
+     * hold and the autos are not changed).
+     */
+    private static List<Modifier> speedLimits() {
+        List<Modifier> m = new ArrayList<>();
+        if (ShootingSpots.SPOT_MAX_SPEED_IN_S > 0) m.add(Constants.foresightConfig.maxPathSpeed.at(ShootingSpots.SPOT_MAX_SPEED_IN_S));
+        if (ShootingSpots.SPOT_MAX_ACCEL_IN_S2 > 0) m.add(Constants.foresightConfig.maxAccelerationConstraint.at(ShootingSpots.SPOT_MAX_ACCEL_IN_S2));
+        if (ShootingSpots.SPOT_MAX_DECEL_IN_S2 > 0) m.add(Constants.foresightConfig.maxDecelerationConstraint.at(ShootingSpots.SPOT_MAX_DECEL_IN_S2));
+        return m;
+    }
+
+    /** Heading after driving s inches of the route: turning by distance, finished at turnEnd. */
+    private static double headingAt(double h0, double dh, double s, double turnEnd) {
+        return h0 + dh * (turnEnd > 1e-6 ? Math.min(1.0, Math.max(0.0, s / turnEnd)) : 1.0);
     }
 
     /**

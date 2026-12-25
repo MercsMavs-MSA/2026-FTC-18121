@@ -35,8 +35,25 @@ public class Turret {
     // at full power, so 1 / 40.7 = 0.0246. Turret lags behind a moving target -> raise; runs ahead -> lower.
     public static double kV = 0.0246;
     public static double TRACK_RATE_SMOOTHING = 0.5;   // 0-1: share of each new target-speed reading used
-    public static double MAX_TRACK_RATE = 8.0;         // rad/s; a target faster than this is a jump (vision step,
-                                                       // shortest-turn flip), not motion: ignored
+    public static double MAX_TRACK_RATE = 15.0;        // rad/s; a target faster than this is a jump (vision step,
+                                                       // shortest-turn flip), not motion: ignored. Only used when
+                                                       // the Shooter gives no goal speed (see SPIN_COMP).
+
+    // ===== KEEPING UP WITH THE ROBOT SPINNING (SPIN_COMP) =====
+    // The faster the robot spins, the faster the turret has to spin the other way to stay on the goal. With
+    // SPIN_COMP the Shooter works out how fast the goal is moving for the turret every loop, straight from the
+    // robot's turn rate (the Pinpoint's IMU, no lag) and its driving speed, and the turret is driven at that
+    // speed on top of its aiming:
+    //  - the smooth aim's speed limit (AIM_MAX_SPEED_DEG_S) only limits CATCHING UP to the goal, not following
+    //    it, so a fast spin is never capped at the slow aim speed (that was why it fell behind and lost the goal);
+    //  - the goal speed is also used to aim SPIN_LEAD_S ahead, to make up for the loop / motor delay;
+    //  - with SPIN_VOLTAGE_COMP the feedforward (kV, kS) is scaled up as the battery drops, so the turret still
+    //    reaches the speed it needs on a tired battery.
+    // Turret still falls behind a fast spin -> raise SPIN_LEAD_S a little (or kV); runs ahead -> lower them.
+    public static boolean SPIN_COMP = true;
+    public static double SPIN_LEAD_S = 0.03;
+    public static boolean SPIN_VOLTAGE_COMP = true;
+    public static double SPIN_COMP_REF_VOLTS = 12.0;
 
     // ===== SLOW-DOWN NEAR THE WIRE LIMITS =====
     // Cutting power only once the turret is AT a limit lets a fast turret coast past it. So, moving toward a
@@ -85,7 +102,11 @@ public class Turret {
     public boolean aimProfile = false;           // slow, smooth aim (see AIM_*); not static: TeleOp only
     private double profileRad = Double.NaN;      // the profiled setpoint (NaN = start from the turret's angle)
     private double profileVel = 0.0;             // its speed, rad/s
+    private double lastFollow = 0.0;             // the goal speed the profile followed last loop
     private boolean sideSwitching = false;       // a fast snap to the other side of the wire limits is running
+    private double goalRateRadPerSec = Double.NaN; // goal speed from the Shooter (SPIN_COMP); NaN = not given
+    private double batteryVolts = Double.NaN;    // for SPIN_VOLTAGE_COMP; NaN = unknown (no scaling)
+    private double rateUsedRadPerSec = 0.0;      // goal speed used this loop (telemetry)
 
     public Turret(HardwareMap hardwareMap) {
         turretMotor = hardwareMap.get(DcMotorEx.class, "turretMotor");
@@ -106,6 +127,19 @@ public class Turret {
     public void setTargetAngle(double rad) {
         targetRad = Range.clip(rad, softMinRad(), softMaxRad());
         enabled = true;
+    }
+
+    /**
+     * How fast the goal is moving for the turret this loop, rad/s (from the robot's turn rate and driving
+     * speed). NaN = not known: the turret works it out from how its target changes (slower to react).
+     */
+    public void setGoalRate(double radPerSec) {
+        goalRateRadPerSec = radPerSec;
+    }
+
+    /** Battery voltage, for SPIN_VOLTAGE_COMP. */
+    public void setBatteryVolts(double volts) {
+        batteryVolts = volts;
     }
 
     public void stop() {
@@ -148,17 +182,24 @@ public class Turret {
         }
         lastTargetRad = targetRad;
 
+        // the goal's speed: from the Shooter (robot spin + driving, no lag) when given, else the estimate above
+        boolean spinComp = SPIN_COMP && !Double.isNaN(goalRateRadPerSec);
+        double goalRate = spinComp ? goalRateRadPerSec : targetRateRadPerSec;
+        rateUsedRadPerSec = goalRate;
+        // aim a little ahead along the goal's motion, to make up for the loop / motor delay
+        double goal = spinComp ? Range.clip(targetRad + goalRate * Math.max(SPIN_LEAD_S, 0.0), softMinRad(), softMaxRad())
+                : targetRad;
+
         // what the turret drives to this loop: the goal itself, or the smooth profiled setpoint
-        double setpoint = targetRad;
-        double rate = TRACKING_FF ? targetRateRadPerSec : 0.0;
+        double setpoint = goal;
+        double rate = TRACKING_FF ? goalRate : 0.0;
         double deadband = DEADBAND_DEG;
-        if (aimProfile && sideSwitching && Math.abs(targetRad - angleRad) < Math.toRadians(SNAP_DONE_DEG)) {
-            sideSwitching = false;   // arrived on the other side: smooth aim again, starting from here
-            profileRad = angleRad;
-            profileVel = 0.0;
+        if (aimProfile && sideSwitching && Math.abs(goal - angleRad) < Math.toRadians(SNAP_DONE_DEG)) {
+            sideSwitching = false;   // arrived on the other side: smooth aim again, starting from here,
+            profileRad = Double.NaN; // moving as the turret is now (so a fast spin isn't dropped to 0)
         }
         if (aimProfile && !sideSwitching) {
-            updateProfile(dt);
+            updateProfile(dt, goal, goalRate);
             setpoint = profileRad;
             rate = TRACKING_FF ? profileVel : 0.0;
             deadband = AIM_DEADBAND_DEG;
@@ -167,12 +208,15 @@ public class Turret {
             profileRad = Double.NaN;
             if (!aimProfile) sideSwitching = false;
         }
-        double ff = kV * rate;                          // keep up with a moving target
+        // tired battery: the same power gives less speed, so scale the feedforward up (SPIN_VOLTAGE_COMP)
+        double volt = (SPIN_VOLTAGE_COMP && batteryVolts > 6.0)
+                ? Range.clip(SPIN_COMP_REF_VOLTS / batteryVolts, 0.8, 1.5) : 1.0;
+        double ff = kV * rate * volt;                   // keep up with a moving target
         double error = setpoint - angleRad;
         double power;
         if (Math.abs(error) > Math.toRadians(deadband)) {
             // damping on the speed difference from the target: brakes as the target stops, doesn't fight tracking
-            power = kP * error - kD * (velocityRadPerSec - rate) + kS * Math.signum(error) + ff;
+            power = kP * error - kD * (velocityRadPerSec - rate) + kS * volt * Math.signum(error) + ff;
         } else {
             power = ff;                                 // on target: just follow its motion
         }
@@ -193,30 +237,38 @@ public class Turret {
     }
 
     /**
-     * Moves the profiled setpoint toward the goal: the speed it wants is the goal's own speed plus a catch-up
-     * speed that shrinks as it gets close (so it can stop exactly there at AIM_ACCEL_DEG_S2), capped at
-     * AIM_MAX_SPEED_DEG_S; the actual speed changes by at most AIM_ACCEL_DEG_S2.
+     * Moves the profiled setpoint toward the goal: the speed it wants is the goal's own speed (robot spinning /
+     * driving, NOT limited) plus a catch-up speed that shrinks as it gets close (so it can stop exactly there
+     * at AIM_ACCEL_DEG_S2), the catch-up capped at AIM_MAX_SPEED_DEG_S. So the turret aims slowly onto the
+     * goal but follows a fast spin at full speed. The change in speed is limited to AIM_ACCEL_DEG_S2 plus
+     * whatever the goal's own speed changed by (a sudden spin is followed at once).
      */
-    private void updateProfile(double dt) {
+    private void updateProfile(double dt, double goal, double goalRate) {
         double vMax = Math.toRadians(Math.max(AIM_MAX_SPEED_DEG_S, 1.0));
         double acc = Math.toRadians(Math.max(AIM_ACCEL_DEG_S2, 1.0));
+        double top = Math.max(MAX_POWER / Math.max(kV, 1e-3), vMax);   // the turret's own top speed, rad/s
+        double follow = Range.clip(goalRate, -top, top);
         if (Double.isNaN(profileRad) || dt <= 0 || dt > 0.2) {
             // start from where the turret really is, moving as it is
             if (Double.isNaN(profileRad)) {
                 profileRad = angleRad;
-                profileVel = Range.clip(velocityRadPerSec, -vMax, vMax);
+                profileVel = Range.clip(velocityRadPerSec, -top, top);
             }
+            lastFollow = follow;
             return;
         }
-        double err = targetRad - profileRad;
+        // the goal's own speed change is followed straight away; only the catch-up part is acceleration-limited
+        profileVel += follow - lastFollow;
+        lastFollow = follow;
+        double err = goal - profileRad;
         double catchUp = Math.signum(err) * Math.min(vMax, Math.sqrt(2.0 * acc * Math.abs(err)));
-        double want = Range.clip(targetRateRadPerSec + catchUp, -vMax, vMax);
+        double want = Range.clip(follow + catchUp, -top, top);
         profileVel += Range.clip(want - profileVel, -acc * dt, acc * dt);
         double next = profileRad + profileVel * dt;
         // arrived (stepped over the goal): sit on it, moving with it
-        if ((err > 0 && next >= targetRad) || (err < 0 && next <= targetRad) || err == 0) {
-            next = targetRad;
-            profileVel = Range.clip(targetRateRadPerSec, -vMax, vMax);
+        if ((err > 0 && next >= goal) || (err < 0 && next <= goal) || err == 0) {
+            next = goal;
+            profileVel = follow;
         }
         profileRad = Range.clip(next, softMinRad(), softMaxRad());
     }
@@ -270,6 +322,8 @@ public class Turret {
     public double getAngleRad()         { return angleRad; }
     public double getTargetRad()        { return targetRad; }
     public double getVelocityRadPerSec(){ return velocityRadPerSec; }
-    public double getTargetRateRadPerSec() { return targetRateRadPerSec; }
+    public double getTargetRateRadPerSec() { return rateUsedRadPerSec; }
+    /** True when this loop's goal speed came from the Shooter (robot turn rate + driving), not the estimate. */
+    public boolean isSpinCompActive() { return SPIN_COMP && !Double.isNaN(goalRateRadPerSec); }
     public boolean isAtSoftLimit()      { return atSoftLimit; }
 }

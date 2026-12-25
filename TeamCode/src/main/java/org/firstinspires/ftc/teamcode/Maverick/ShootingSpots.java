@@ -18,8 +18,16 @@ import com.qualcomm.robotcore.hardware.Gamepad;
  *   Let go of X / move a stick  cancel: back to normal driving
  *
  * SHOOTING (SHOOT_AT_SPOT): the flywheel revs up to the spot's own rpm (the *_RPM below, NOT the shot map) as
- * soon as the trip starts, and the turret aims. Once the robot is holding the spot (and the flywheel is at
- * speed and the turret aimed, see FEED_*), it feeds until X is let go. Letting go of X stops everything: full driver control.
+ * soon as the trip starts, and the turret aims, but NOTHING is fed on the way. It only feeds once the robot
+ * has really ARRIVED: on the spot (SHOOT_POS_TOL_IN / SHOOT_HEADING_TOL_DEG), stopped (STOPPED_*: no sliding,
+ * no turning) for FEED_SETTLE_S, the flywheel at speed and the turret aimed (see FEED_*). Then it feeds until
+ * X is let go. If it gets pushed off the spot while feeding, feeding pauses until it has settled back on it.
+ * Letting go of X stops everything: full driver control.
+ *
+ * DRIVING: the straight line to the spot when nothing is in the way, else around the obstacle corners (the
+ * shortest way). The robot turns to the spot's heading WHILE driving and is done turning by TURN_DONE_FRACTION
+ * of the way, so it arrives already facing the right way. Pedro's speed / acceleration are capped on the trip
+ * (SPOT_MAX_*) so the wheels don't slip and skid.
  *
  * WHICH SPOT: tap then hold -> the double-tap spot. Otherwise battery under LOW_BATTERY_VOLTS -> the low-battery
  * spot, always. Otherwise the nearer of the 2 normal spots. Side: the robot's own half (y below / above
@@ -48,11 +56,20 @@ public class ShootingSpots {
 
     // ===== Shooting at the spot =====
     public static boolean SHOOT_AT_SPOT = true;       // false = only drive and hold, no rev / feed
-    public static double FEED_SETTLE_S = 0.15;        // after arriving, wait this long before feeding
+    public static double FEED_SETTLE_S = 0.15;        // arrived AND stopped for this long before feeding
     public static boolean FEED_WAIT_FOR_SPEED = true; // also wait for the flywheel to reach the spot rpm...
-    public static double FEED_SPEED_TIMEOUT_S = 1.0;  // ...but feed anyway after this long holding the spot
+    public static double FEED_SPEED_TIMEOUT_S = 1.0;  // ...but feed anyway after this long settled on the spot
     public static boolean FEED_WAIT_FOR_AIM = true;   // also wait for the turret to be aimed (ShooterCalculator.isAimed)...
-    public static double FEED_AIM_TIMEOUT_S = 1.0;    // ...but feed anyway after this long holding the spot
+    public static double FEED_AIM_TIMEOUT_S = 0.0;    // ...but feed anyway after this long settled (0 = never: always aimed)
+    // "Arrived" for shooting: all of these at once (not just Pedro saying its path is over)
+    public static double SHOOT_POS_TOL_IN = 1.5;      // this close to the spot...
+    public static double SHOOT_HEADING_TOL_DEG = 4.0; // ...facing within this...
+    public static double STOPPED_SPEED_IN_S = 2.0;    // ...moving slower than this (no skid / slide)...
+    public static double STOPPED_TURN_DEG_S = 15.0;   // ...and turning slower than this
+    public static double POS_TOL_TIMEOUT_S = 1.0;     // Pedro's hold can sit a bit off the spot: after holding this
+                                                      // long, stopped near it (2 x SHOOT_POS_TOL_IN) is enough
+    public static double PUSHED_OFF_IN = 3.0;         // feeding and pushed further than this off the spot (or moving
+                                                      // faster than 3 x STOPPED_SPEED_IN_S): pause until settled again
 
     // ===== Spot rpm (true wheel rpm). Worked out from the shot map as it is now (modifiers 265 / 160 / 110,
     //       top-close trim +20) at each spot's distance to its CELL. Same for blue (mirrored). =====
@@ -101,9 +118,17 @@ public class ShootingSpots {
     public static double STUCK_TIME_S = 0.5;           // ...for this long (before arriving): cancel
     public static double STUCK_GRACE_S = 0.4;          // no stuck check right after starting (it's speeding up)
 
+    // ===== Driving there =====
+    public static double TURN_DONE_FRACTION = 0.6;     // finish turning to the spot's heading by this share of the way
+                                                       // (1 = turn the whole way, ends turning right at the spot)
+    public static double SPOT_MAX_SPEED_IN_S = 55.0;   // Pedro top speed on the trip (0 = no limit). Skids / overshoots
+                                                       // the spot -> lower; too slow -> raise (robot max ~85)
+    public static double SPOT_MAX_ACCEL_IN_S2 = 100.0; // Pedro speed-up limit (0 = no limit): wheels spin at the start -> lower
+    public static double SPOT_MAX_DECEL_IN_S2 = 0.0;   // Pedro slow-down limit (0 = Pedro's own, from tuning)
+
     // ===== Arriving =====
-    public static double ARRIVE_IN = 1.0;              // this close (and the heading below) = arrived: hold the spot
-    public static double ARRIVE_DEG = 3.0;
+    public static double ARRIVE_IN = 1.0;              // this close (and the heading below) = Pedro switches from the path
+    public static double ARRIVE_DEG = 3.0;             // to holding the spot (shooting waits for SHOOT_* / STOPPED_* above)
 
     // ===== Helpers =====
 

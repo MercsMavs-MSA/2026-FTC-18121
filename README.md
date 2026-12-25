@@ -17,6 +17,34 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 25, 2026: Testing branch: turret keeps up with a spinning robot, calmer X auto-drive
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** stop the turret losing the goal when the robot spins fast, and stop the X auto-drive skidding, turning oddly and shooting before it has arrived.
+
+**Turret keeps up with the robot spinning (`Turret.SPIN_COMP` = true)**
+* **The problem:** the smooth aim capped the turret's TOTAL speed at `AIM_MAX_SPEED_DEG_S` (180°/s). Spinning the robot faster than that left the turret behind until it lost the goal. The goal's speed was also worked out from how the target changed, which reacts late.
+* **The fix:** every loop the Shooter works out how fast the goal moves for the turret, from the robot's turn rate (read straight from the Pinpoint's IMU, so no lag) and its driving speed. The turret is driven at that speed on top of its aiming. The faster the robot spins, the faster the turret spins the other way.
+* The smooth aim limit now only limits **catching up** to the goal, not following it. Aiming onto the goal stays slow and smooth, but a fast spin is followed at full turret speed. A sudden change in spin is followed straight away.
+* `SPIN_LEAD_S` (0.03 s) aims that far ahead along the goal's motion, to make up for the loop and motor delay.
+* `SPIN_VOLTAGE_COMP`: the feedforward (`kV`, `kS`) is scaled by `SPIN_COMP_REF_VOLTS` (12 V) / battery volts, so the turret still reaches the speed it needs on a tired battery.
+* `MAX_TRACK_RATE` 8 → 15 rad/s (only used when there is no goal speed from the Shooter, for example the turret tuner).
+* Telemetry "Turret tracking" shows the goal speed and "from robot spin + drive". The autos get this too (same Shooter code).
+* **Tuning:** turret still falls behind a fast spin: raise `SPIN_LEAD_S` a little (or `kV`). Runs ahead: lower them.
+
+**X auto-drive to a shooting spot (`ShootingSpots`, `ShootingSpotDrive`)**
+* **Waits until it has arrived to shoot.** It still revs to the spot's rpm and aims on the way, but nothing is fed until the robot is on the spot (`SHOOT_POS_TOL_IN`, 1.5 in, and `SHOOT_HEADING_TOL_DEG`, 4°), stopped (`STOPPED_SPEED_IN_S`, 2 in/s, and `STOPPED_TURN_DEG_S`, 15°/s, so no skid, slide or turn) for `FEED_SETTLE_S`, the flywheel is at speed and the turret is aimed. Before, Pedro saying "path over" counted as arrived, even while the robot was still sliding.
+* If Pedro's hold sits a bit off the spot, after `POS_TOL_TIMEOUT_S` (1 s) stopped within twice the tolerance is enough, so it can't wait forever.
+* `FEED_AIM_TIMEOUT_S` 1 → 0 s (0 = never feed unaimed).
+* If it gets pushed off while feeding (more than `PUSHED_OFF_IN`, 3 in, or moving faster than 3 × `STOPPED_SPEED_IN_S`), feeding pauses until it has settled back on the spot.
+* **Turns while driving:** the turn to the spot's heading is done by `TURN_DONE_FRACTION` (0.6) of the way, so it arrives already facing the right way instead of finishing the turn on the spot. The route is still the straight line, or around the obstacle corners by the shortest way.
+* **No skid:** Pedro's top speed and acceleration are capped for the trip only (`SPOT_MAX_SPEED_IN_S` 55 in/s, `SPOT_MAX_ACCEL_IN_S2` 100 in/s², `SPOT_MAX_DECEL_IN_S2` 0 = Pedro's own; 0 = no cap). They're Pedro path modifiers, so the A hold and the autos are not changed.
+* Telemetry "Auto-drive arrival" shows the distance and heading off the spot, the speed and turn rate, and "SETTLED". The status says what it's waiting for (on spot, stop, settle, speed, aim).
+
+**Still to do:** test both on the robot. If the auto-drive still skids, lower `SPOT_MAX_SPEED_IN_S` / `SPOT_MAX_ACCEL_IN_S2`.
+
+---
+
 ### December 15, 2026: Testing branch: shooting while moving, turret tracking and the automatic turret tuner
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
 

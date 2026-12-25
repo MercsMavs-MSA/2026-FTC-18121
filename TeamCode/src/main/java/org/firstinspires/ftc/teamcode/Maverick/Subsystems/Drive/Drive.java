@@ -12,6 +12,7 @@ import org.firstinspires.ftc.teamcode.Maverick.Robot;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
 
 @Configurable   // Panels: the drive powers are editable live
 public class Drive {
@@ -129,6 +130,20 @@ public class Drive {
     public double getX() { return pose.getX(DistanceUnit.INCH); }
     public double getY() { return pose.getY(DistanceUnit.INCH); }
     public double getHeadingRad() { return pose.getHeading(AngleUnit.RADIANS); }
+
+    /**
+     * How fast the robot is turning right now, rad/s (+ = CCW), straight from the Pinpoint (its IMU), so it has
+     * none of the lag of working it out from the heading change. Fresh in both localizer modes: Pedro's
+     * localizer reads the same Pinpoint every loop. NaN if the reading isn't usable.
+     */
+    public double getTurnRateRadS() {
+        try {
+            double w = pinpoint.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS);
+            return Double.isFinite(w) && Math.abs(w) < 4 * Math.PI ? w : Double.NaN;
+        } catch (RuntimeException e) {
+            return Double.NaN;
+        }
+    }
 
     public void teleopDrive(double leftStickY, double leftStickX, double rightStickX,
                             boolean robotRelative, boolean slowMode) {
