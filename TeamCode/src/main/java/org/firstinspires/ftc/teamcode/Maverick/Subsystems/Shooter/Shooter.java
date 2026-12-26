@@ -182,21 +182,16 @@ public class Shooter {
         if (!fixedShot || !FIXED_SHOT_HOLDS_TURRET) fixedTurretRad = Double.NaN;
         else if (Double.isNaN(fixedTurretRad)) fixedTurretRad = turret.getAngleRad();
 
-        // how fast the goal moves for the turret (robot spinning + driving): Turret.SPIN_COMP drives at it
-        double aimRate = goalRateRadPerSec(aimX, aimY);
-        double turretRate = 0.0;   // parked / held turret: its target doesn't move with the robot
         switch (shooterState) {
             case SHOOT:
                 turretSetpointRad = Double.isNaN(fixedTurretRad)
                         ? calculatedShot.turretAngleRad   // already includes turretBias and the turning lead
                         : fixedTurretRad;                 // the angle grabbed when RB went down
-                if (Double.isNaN(fixedTurretRad)) turretRate = aimRate;
                 flywheelVel = shotRpm() + flywheelBias;
                 break;
             case IDLE:
                 if (TRACK_WHEN_IDLE || aimWhileIdle) {
                     turretSetpointRad = calculatedShot.turretAngleRad;
-                    turretRate = aimRate;
                 } else if (goHome) {
                     turretSetpointRad = Math.toRadians(HOME_DEG) + turretBias;   // hold where it is for HOME_DELAY_S, then park
                 }
@@ -210,8 +205,6 @@ public class Shooter {
                 break;
         }
         turret.setTargetAngle(turretSetpointRad);   // Turret also clips it to the travel limits
-        turret.setGoalRate(turretRate);
-        turret.setBatteryVolts(flywheel.getBatteryVolts());
         flywheel.setTargetRpm(flywheelVel);
 
         turret.update();
@@ -246,25 +239,6 @@ public class Shooter {
             }
         }
         lastX = x; lastY = y; lastHeading = h; lastT = t;
-    }
-
-    /**
-     * How fast the turret angle to (gx, gy) is changing, rad/s: the goal swings round as the turret pivot
-     * drives past it, and the whole robot turning turns the turret with it (so the turret must turn the other
-     * way). The turn rate comes straight from the Pinpoint (no lag); if that isn't readable, the measured one.
-     */
-    private double goalRateRadPerSec(double gx, double gy) {
-        double w = drive.getTurnRateRadS();
-        if (Double.isNaN(w)) w = velHeading;
-        double h = drive.getHeadingRad();
-        // turret pivot: position and velocity (the robot's, plus the pivot swinging round the robot's center)
-        double rx = ShooterCalculator.TURRET_OFFSET_FORWARD_IN * Math.cos(h) - ShooterCalculator.TURRET_OFFSET_LEFT_IN * Math.sin(h);
-        double ry = ShooterCalculator.TURRET_OFFSET_FORWARD_IN * Math.sin(h) + ShooterCalculator.TURRET_OFFSET_LEFT_IN * Math.cos(h);
-        double vx = velX - w * ry, vy = velY + w * rx;
-        double dx = gx - (drive.getX() + rx), dy = gy - (drive.getY() + ry);
-        double d2 = dx * dx + dy * dy;
-        double swing = d2 > 36.0 ? (dy * vx - dx * vy) / d2 : 0.0;   // closer than 6 in: too jumpy, skip
-        return swing - w;
     }
 
     /** Seconds the ball is in the air for a shot from this distance (in): FLIGHT_S_* table or distance / speed. */
@@ -400,10 +374,8 @@ public class Shooter {
                 Math.hypot(velX, velY), leadFlightS, USE_FLIGHT_TABLE ? "table" : "ball speed", leadIn,
                 Math.toDegrees(velHeading), Math.toDegrees(turnLeadRad))
                 : "OFF (MOVING_SHOT_COMP)");
-        telemetry.addData("Turret tracking", "goal moving %.0f deg/s (%s), turret %.0f deg/s%s",
-                Math.toDegrees(turret.getTargetRateRadPerSec()),
-                turret.isSpinCompActive() ? "from robot spin + drive" : "estimated",
-                Math.toDegrees(turret.getVelocityRadPerSec()),
+        telemetry.addData("Turret tracking", "target moving %.0f deg/s, turret %.0f deg/s%s",
+                Math.toDegrees(turret.getTargetRateRadPerSec()), Math.toDegrees(turret.getVelocityRadPerSec()),
                 Turret.TRACKING_FF ? "" : " (feedforward OFF)");
         telemetry.addData("Turret", "%.1f / %.1f deg%s%s",
                 Math.toDegrees(turret.getAngleRad()), Math.toDegrees(turretSetpointRad),
