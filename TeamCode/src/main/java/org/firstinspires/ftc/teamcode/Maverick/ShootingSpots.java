@@ -92,10 +92,10 @@ public class ShootingSpots {
     // ===== Going around (field obstacles, Pedro frame, the SAME for both alliances) =====
     // Each is a box: min x, max x, min y, max y. The robot is checked as its REAL rectangle (RobotSize, with the
     // flower arm DOWN), at the heading it has at each point of the route, against these boxes and the walls:
-    //  - near the start / the spot (where turning could swing a corner into something) it drives straight,
-    //    WITHOUT turning, to the nearest place where it can turn on the spot without touching anything;
-    //  - it turns only in open space (every box grown by its turning circle + CLEARANCE_IN), and is done
-    //    turning by TURN_DONE_FRACTION of that part, so it reaches the last straight bit already facing the spot.
+    //  - straight to the spot, turning on the way, whenever the robot fits (most trips);
+    //  - else around 1 or 2 obstacle corners, turning where there's room for it;
+    //  - only if neither fits: straight out WITHOUT turning to open space, turn there, straight in.
+    // A spot that would park the robot touching something is moved off it (up to 3 in).
     // No route that keeps the robot off everything -> "NO ROUTE" and it doesn't move.
     public static double ROBOT_RADIUS_IN = 9.0;        // NOT used any more for planning (the real rectangle is)
     public static double CLEARANCE_IN = 1.5;           // room kept between the robot and an obstacle
@@ -112,9 +112,11 @@ public class ShootingSpots {
     public static double BLUE_FLOWER_MIN_X = 137.7, BLUE_FLOWER_MAX_X = 141.5, BLUE_FLOWER_MIN_Y = 91.4, BLUE_FLOWER_MAX_Y = 98.1;
 
     // ===== Cancel =====
-    public static double STICK_CANCEL = 0.3;           // any drive stick past this cancels
+    public static double STICK_CANCEL = 0.3;           // any drive stick pushed past this cancels (one still held
+                                                       // from driving when X is pressed doesn't, until it's let go)
     public static double TIMEOUT_S = 4.0;              // not arrived by then: cancel
     public static double STUCK_SPEED_IN_S = 2.0;       // slower than this...
+    public static double STUCK_TURN_DEG_S = 20.0;      // ...and turning slower than this...
     public static double STUCK_TIME_S = 0.5;           // ...for this long (before arriving): cancel
     public static double STUCK_GRACE_S = 0.4;          // no stuck check right after starting (it's speeding up)
 

@@ -50,6 +50,11 @@ public class ShootingSpotDrive {
     private boolean feeding = false;                // latched once feeding starts, until X is let go
     private String route = "-";
     private String status = "idle";
+    private Runnable takeOver = null;               // hands the drive motors to Pedro (Robot.giveDriveToPedro)
+    private boolean sticksReleased = false;         // the sticks have been let go since the trip started
+
+    /** Run right before Pedro starts driving a trip: must hand it the drive motors. */
+    public void setTakeOver(Runnable r) { takeOver = r; }
 
     /**
      * Call every loop, after drive.updatePose(). Returns true while auto-drive is driving / holding the robot:
@@ -117,7 +122,9 @@ public class ShootingSpotDrive {
                     otherSide = false;
                     return false;
                 }
-                if (sticksMoved(g)) { cancel(follower, "CANCELLED: stick moved"); return false; }
+                // a stick still held from driving when X was pressed doesn't cancel: only a NEW push does
+                if (!sticksMoved(g)) sticksReleased = true;
+                else if (sticksReleased) { cancel(follower, "CANCELLED: stick moved"); return false; }
                 if (state == State.DRIVING) {
                     double dist = Math.hypot(goal.x() - drive.getX(), goal.y() - drive.getY());
                     double turnDeg = Math.abs(Math.toDegrees(wrap(goal.heading() - drive.getHeadingRad())));
@@ -131,7 +138,8 @@ public class ShootingSpotDrive {
                         cancel(follower, String.format("CANCELLED: timeout (%.1f in left)", dist));
                         return false;
                     } else {
-                        if (speedInS >= ShootingSpots.STUCK_SPEED_IN_S || tripTimer.seconds() < ShootingSpots.STUCK_GRACE_S) {
+                        if (speedInS >= ShootingSpots.STUCK_SPEED_IN_S || Math.abs(turnDegS) >= ShootingSpots.STUCK_TURN_DEG_S
+                                || tripTimer.seconds() < ShootingSpots.STUCK_GRACE_S) {   // turning on the spot isn't stuck
                             slowTimer.reset();
                         }
                         if (slowTimer.seconds() > ShootingSpots.STUCK_TIME_S) {
@@ -249,15 +257,19 @@ public class ShootingSpotDrive {
             kind = d1 <= d2 ? ShootingSpots.Kind.NORMAL_1 : ShootingSpots.Kind.NORMAL_2;
         }
         double[] s = ShootingSpots.spot(alliance, redTop, kind);
-        goal = new Pose(s[0], s[1], s[2]);
+        goal = offObstacles(new Pose(s[0], s[1], s[2]));
         goalRpm = s[3];
         feeding = false;
         goalName = (redTop ? "TOP " : "BOTTOM ") + kind;
 
         stopped = false;
         Pose startPose = new Pose(drive.getX(), drive.getY(), drive.getHeadingRad());
-        Route r = planRoute(startPose, goal);
-        if (r == null) {
+        double offIn = Math.hypot(goal.x() - startPose.x(), goal.y() - startPose.y());
+        // already on the spot: nothing to drive, just hold it
+        boolean there = offIn < 1.5 && Math.abs(wrap(goal.heading() - startPose.heading())) < Math.toRadians(10.0);
+        drive.stop();   // planning can take a moment: don't keep rolling on the last stick power
+        Route r = there ? null : planRoute(startPose, goal);
+        if (r == null && !there) {
             state = State.CANCELLED;
             route = "-";
             status = "NO ROUTE to " + goalName + " (can't get there without touching something)";
@@ -265,8 +277,11 @@ public class ShootingSpotDrive {
             return;
         }
         if (!drive.usingPedroLocalizer()) follower.setPose(startPose);   // Pedro needs the current pose
-        follower.follow(r.path);
-        route = r.text;
+        if (takeOver != null) takeOver.run();
+        if (there) follower.hold(goal);
+        else follower.follow(r.path);
+        route = there ? "already there" : r.text;
+        sticksReleased = false;
         state = State.DRIVING;
         tripTimer.reset();
         slowTimer.reset();
@@ -333,7 +348,205 @@ public class ShootingSpotDrive {
     }
 
     /**
-     * The whole trip, planned so the robot's rectangle never touches an obstacle or a wall:
+     * The trip: the most direct route that keeps the robot's real rectangle off everything. Straight to the spot,
+     * turning on the way, if that's clear (most trips); else around 1 or 2 obstacle corners; only if none of
+     * those fit, the careful open-space route (drive out, turn, drive in). null = no safe route.
+     */
+    private static Route planRoute(Pose start, Pose goal) {
+        Route r = directRoute(start, goal);
+        double straight = Math.hypot(goal.x() - start.x(), goal.y() - start.y());
+        if (r != null && r.path.curve.length() <= 1.3 * straight + 2.0) return r;
+        Route o = openSpaceRoute(start, goal);   // the way round is long: is the careful route shorter?
+        if (r == null || o == null) return r != null ? r : o;
+        return o.path.curve.length() < r.path.curve.length() ? o : r;
+    }
+
+    /** When to turn, as shares of the way {start turning, done turning}: tried in this order. */
+    private static final double[][] TURN_WINDOWS = {
+            {0.0, 0.6}, {0.0, 0.8}, {0.2, 0.8}, {0.4, 0.9}, {0.0, 0.4}, {0.0, 0.25}, {0.5, 1.0}, {0.7, 1.0}, {0.0, 1.0}};
+
+    private static Route directRoute(Pose start, Pose goal) {
+        double c = Math.max(0.0, ShootingSpots.CLEARANCE_IN);
+        double[] s = {start.x(), start.y()}, g = {goal.x(), goal.y()};
+        Route r = tryRoute(start, goal, new double[][]{s, g}, c);
+        if (r != null) return r;
+
+        // detour points: around each obstacle's corners, close in (sideways past it) to far out (turning past it)
+        List<double[]> boxes = new ArrayList<>();
+        for (double[] o : ShootingSpots.obstacles()) boxes.add(o);
+        List<double[]> corners = new ArrayList<>();
+        for (double[] o : boxes) {
+            for (double grow : new double[]{10.0, 13.0, turnRadiusIn() + c + 1.0}) {
+                for (double x : new double[]{o[0] - grow, o[1] + grow}) {
+                    for (double y : new double[]{o[2] - grow, o[3] + grow}) {
+                        if (x > 9 && x < 135 && y > 9 && y < 135) corners.add(new double[]{x, y});
+                    }
+                }
+            }
+        }
+        double thin = 6.0;   // the robot is wider than this everywhere: a line closer than this can't work
+        List<double[][]> routes = new ArrayList<>();
+        for (double[] a : corners) {
+            if (clear(boxes, thin, s[0], s[1], a[0], a[1]) && clear(boxes, thin, a[0], a[1], g[0], g[1])) {
+                routes.add(new double[][]{s, a, g});
+            }
+        }
+        r = firstThatFits(start, goal, routes, c);
+        double straight = Math.hypot(g[0] - s[0], g[1] - s[1]);
+        double best = r != null ? r.path.curve.length() : 1e9;
+        if (best <= 1.3 * straight + 2.0) return r;
+        routes.clear();   // none, or a long way round: 2 corners, only if that's shorter
+        for (double[] a : corners) {
+            if (!clear(boxes, thin, s[0], s[1], a[0], a[1])) continue;
+            for (double[] b : corners) {
+                if (a == b || length(new double[][]{s, a, b, g}) >= best) continue;
+                if (clear(boxes, thin, a[0], a[1], b[0], b[1]) && clear(boxes, thin, b[0], b[1], g[0], g[1])) {
+                    routes.add(new double[][]{s, a, b, g});
+                }
+            }
+        }
+        Route two = firstThatFits(start, goal, routes, c);
+        return two != null ? two : r;
+    }
+
+    /** The shortest of these routes the robot fits through (with 2 in more room if possible: Pedro cuts corners). */
+    private static Route firstThatFits(Pose start, Pose goal, List<double[][]> routes, double c) {
+        Collections.sort(routes, (p, q) -> Double.compare(length(p), length(q)));
+        for (double room : new double[]{c + 2.0, c}) {
+            for (int i = 0; i < routes.size() && i < 30; i++) {
+                Route r = tryRoute(start, goal, routes.get(i), room);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    private static double length(double[][] pts) {
+        double d = 0;
+        for (int i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        return d;
+    }
+
+    /** This route, with the first turn window that keeps the robot clear the whole way; null if none does. */
+    private static Route tryRoute(Pose start, Pose goal, double[][] pts, double room) {
+        double total = length(pts), h0 = start.heading(), dh = wrap(goal.heading() - h0);
+        if (total < 0.5) return null;
+        double needTurnIn = Math.abs(Math.toDegrees(dh)) / 10.0;   // room to turn in while driving: 1 in per 10 deg
+        double startRoom = roomAt(start.x(), start.y(), h0), goalRoom = roomAt(goal.x(), goal.y(), goal.heading());
+        for (double[] w : TURN_WINDOWS) {
+            double t0 = w[0] * total, t1 = w[1] * total;
+            if (t1 - t0 < needTurnIn) continue;
+            if (!fits(pts, total, h0, dh, t0, t1, room, startRoom, goalRoom)) continue;
+            // one line per leg, the heading worked out from the distance driven: no extra stops or splits
+            Path[] legs = new Path[pts.length - 1];
+            double done = 0;
+            for (int i = 0; i < legs.length; i++) {
+                double[] a = pts[i], b = pts[i + 1];
+                double from = done, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                legs[i] = Paths.line(new Pose(a[0], a[1], turnAt(h0, dh, from, t0, t1)),
+                                new Pose(b[0], b[1], turnAt(h0, dh, from + len, t0, t1)))
+                        .heading((curve, t) -> turnAt(h0, dh, from + len * t, t0, t1));
+                done += len;
+            }
+            StringBuilder text = new StringBuilder(pts.length == 2 ? "straight" : "around via");
+            for (int i = 1; i < pts.length - 1; i++) text.append(String.format(" (%.0f, %.0f)", pts[i][0], pts[i][1]));
+            return new Route(legs.length == 1 ? legs[0] : Paths.path(legs), text.toString());
+        }
+        return null;
+    }
+
+    /** Heading after s inches: turns by dh between t0 and t1 inches (0 to 2 pi, like Pedro's own). */
+    private static double turnAt(double h0, double dh, double s, double t0, double t1) {
+        double k = t1 - t0 < 1e-6 ? (s >= t1 ? 1.0 : 0.0) : Math.max(0.0, Math.min(1.0, (s - t0) / (t1 - t0)));
+        double h = (h0 + dh * k) % (2.0 * Math.PI);
+        return h < 0 ? h + 2.0 * Math.PI : h;
+    }
+
+    /**
+     * True if the robot stays at least room away from everything all along the route. Checked every inch at the
+     * planned heading, and also up to 20 deg behind / 10 deg ahead of it (the real robot lags while turning).
+     * Next to the start and the spot less room is allowed: never (much) closer than the robot already is there.
+     */
+    private static boolean fits(double[][] pts, double total, double h0, double dh, double t0, double t1,
+                                double room, double startRoom, double goalRoom) {
+        double sign = Math.signum(dh), size = Math.abs(dh), done = 0;
+        for (int i = 1; i < pts.length; i++) {
+            double[] a = pts[i - 1], b = pts[i];
+            double len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            int n = Math.max(1, (int) Math.ceil(len));
+            for (int j = 0; j <= n; j++) {
+                double f = (double) j / n, s = done + f * len;
+                double x = a[0] + f * (b[0] - a[0]), y = a[1] + f * (b[1] - a[1]);
+                double need = Math.min(room, Math.min(startRoom - 0.1 + (startRoom < 0.25 ? 0.2 : 0.05) * s,
+                        goalRoom - 0.1 + 0.2 * (total - s)));
+                double turned = size * Math.max(0.0, Math.min(1.0, (s - t0) / Math.max(t1 - t0, 1e-6)));
+                double lag = Math.toRadians(20.0) * Math.max(0.0, Math.min(1.0, 1.0 - (s - t1) / 8.0));
+                double ahead = s >= t0 ? Math.toRadians(10.0) : 0.0;
+                if (roomAt(x, y, h0 + sign * turned) < need) return false;
+                if (turned > 0 && lag > 0 && roomAt(x, y, h0 + sign * Math.max(0.0, turned - lag)) < need) return false;
+                if (turned < size && ahead > 0 && roomAt(x, y, h0 + sign * Math.min(size, turned + ahead)) < need) return false;
+            }
+            done += len;
+        }
+        return true;
+    }
+
+    /**
+     * Room (inches) between the robot's rectangle at (x, y, h) and the nearest obstacle; negative = overlapping
+     * by that much. Walls count too, scaled so that WALL_CLEARANCE_IN from a wall reads as CLEARANCE_IN.
+     */
+    private static double roomAt(double x, double y, double h) {
+        double f = frontIn(), b = RobotSize.BACK_IN, l = RobotSize.LEFT_IN, r = RobotSize.RIGHT_IN;
+        double cos = Math.cos(h), sin = Math.sin(h);
+        double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+        for (int i = 0; i < 4; i++) {
+            double u = i < 2 ? f : -b, v = i == 0 || i == 3 ? l : -r;   // corner: forward, left
+            double cx = x + u * cos - v * sin, cy = y + u * sin + v * cos;
+            minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
+            minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
+        }
+        double wall = Math.min(Math.min(minX, 144 - maxX), Math.min(minY, 144 - maxY));
+        double c = Math.max(0.0, ShootingSpots.CLEARANCE_IN), wc = ShootingSpots.WALL_CLEARANCE_IN;
+        double best = wall < 0 ? wall : wc < 0.01 ? 1e9 : wall * Math.max(1.0, c / wc);
+        double cu = x * cos + y * sin, cv = -x * sin + y * cos;   // robot center on its own axes
+        for (double[] o : ShootingSpots.obstacles()) {
+            double gap = Math.max(Math.max(o[0] - maxX, minX - o[1]), Math.max(o[2] - maxY, minY - o[3]));
+            double bu0 = 1e9, bu1 = -1e9, bv0 = 1e9, bv1 = -1e9;
+            for (int i = 0; i < 4; i++) {
+                double px = i < 2 ? o[0] : o[1], py = i % 2 == 0 ? o[2] : o[3];
+                double u = px * cos + py * sin, v = -px * sin + py * cos;
+                bu0 = Math.min(bu0, u); bu1 = Math.max(bu1, u);
+                bv0 = Math.min(bv0, v); bv1 = Math.max(bv1, v);
+            }
+            gap = Math.max(gap, Math.max(bu0 - (cu + f), (cu - b) - bu1));
+            gap = Math.max(gap, Math.max(bv0 - (cv + l), (cv - r) - bv1));
+            best = Math.min(best, gap);
+        }
+        return best;
+    }
+
+    /** The spot, moved the least it takes (up to 3 in) so the parked robot doesn't touch an obstacle or a wall. */
+    private static Pose offObstacles(Pose p) {
+        if (roomAt(p.x(), p.y(), p.heading()) >= 0.25) return p;
+        for (double d = 0.25; d <= 3.0; d += 0.25) {
+            for (int k = 0; k < 24; k++) {
+                double x = p.x() + d * Math.cos(k * Math.PI / 12.0), y = p.y() + d * Math.sin(k * Math.PI / 12.0);
+                if (roomAt(x, y, p.heading()) >= 0.25) return new Pose(x, y, p.heading());
+            }
+        }
+        return p;
+    }
+
+    /** Plans a few trips and throws them away: the first plan is slow (code loading), so do it in INIT, not on X. */
+    public static void warmUp() {
+        for (int i = 0; i < 3; i++) {
+            planRoute(new Pose(56, 70, Math.PI / 2), new Pose(30.7, 14.8, Math.PI / 2));
+            planRoute(new Pose(72, 72, 0), new Pose(54.7, 8.2, Math.PI / 2));
+        }
+    }
+
+    /**
+     * The careful route, for tight places: planned so the robot's rectangle never touches anything:
      *  1. ESCAPE: if the robot can't turn where it is (its turning circle would touch something), it first
      *     drives straight out, keeping its heading, to the nearest place where it can turn freely;
      *  2. OPEN SPACE: from there it drives (straight, or around obstacle corners) to a place near the spot where
@@ -342,7 +555,7 @@ public class ShootingSpotDrive {
      *  3. APPROACH: the last straight bit into the spot, already at the spot's heading.
      * Escape and approach are checked as the real rectangle, every half inch. null = no safe route.
      */
-    private static Route planRoute(Pose start, Pose goal) {
+    private static Route openSpaceRoute(Pose start, Pose goal) {
         double h0 = start.heading();
         double dh = wrap(goal.heading() - h0);   // shortest turn
         double h1 = h0 + dh;                     // the spot's heading, reached the short way
@@ -392,14 +605,15 @@ public class ShootingSpotDrive {
         double c = Math.max(0.0, ShootingSpots.CLEARANCE_IN);
         double[] levels = {c, c / 2.0, 0.0};   // spots sit close to walls / FLOWERS: allow less room on this bit
         double step = 0.5, max = Math.max(1.0, ShootingSpots.ESCAPE_MAX_IN);
+        double here = roomAt(x, y, h);   // may be negative: parked against a wall, odometry a bit off
         for (int k = 0; k < 24; k++) {
             double ang = k * Math.PI / 12.0, ux = Math.cos(ang), uy = Math.sin(ang);
             for (double lv : levels) {
                 boolean found = false, blocked = false;
                 for (double s = step; s <= max + 1e-9; s += step) {
                     double qx = x + ux * s, qy = y + uy * s;
-                    // the robot's own pose (first 0.75 in) may already be close to / touching something
-                    if (s > 0.75 && robotHits(qx, qy, h, lv)) { blocked = true; break; }
+                    // already close to / touching something here: fine as long as it keeps getting further away
+                    if (roomAt(qx, qy, h) < Math.min(lv, here - 0.1 + 0.2 * s)) { blocked = true; break; }
                     if (canTurnAt(qx, qy, free)) { out.add(new double[]{qx, qy, s}); found = true; break; }
                 }
                 if (found || !blocked) break;   // found, or nothing in that direction: no need for less room
@@ -419,40 +633,6 @@ public class ShootingSpotDrive {
         }
         return true;
     }
-    /** True if the robot's rectangle at (x, y, h) touches an obstacle (grown by room) or a wall. */
-    private static boolean robotHits(double x, double y, double h, double room) {
-        double f = frontIn(), b = RobotSize.BACK_IN, l = RobotSize.LEFT_IN, r = RobotSize.RIGHT_IN;
-        double cos = Math.cos(h), sin = Math.sin(h);
-        double[][] local = {{f, l}, {f, -r}, {-b, -r}, {-b, l}};   // {forward, left}
-        double[] cx = new double[4], cy = new double[4];
-        double wall = Math.min(Math.max(0.0, ShootingSpots.WALL_CLEARANCE_IN), room);
-        double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-        for (int i = 0; i < 4; i++) {
-            cx[i] = x + local[i][0] * cos - local[i][1] * sin;
-            cy[i] = y + local[i][0] * sin + local[i][1] * cos;
-            if (cx[i] < wall || cx[i] > 144 - wall || cy[i] < wall || cy[i] > 144 - wall) return true;
-            minX = Math.min(minX, cx[i]); maxX = Math.max(maxX, cx[i]);
-            minY = Math.min(minY, cy[i]); maxY = Math.max(maxY, cy[i]);
-        }
-        for (double[] o : ShootingSpots.obstacles()) {
-            double ox0 = o[0] - room, ox1 = o[1] + room, oy0 = o[2] - room, oy1 = o[3] + room;
-            // separating axes: field x, field y, robot forward, robot left
-            if (maxX <= ox0 || minX >= ox1 || maxY <= oy0 || minY >= oy1) continue;
-            double[][] box = {{ox0, oy0}, {ox1, oy0}, {ox1, oy1}, {ox0, oy1}};
-            double cu = x * cos + y * sin, cv = -x * sin + y * cos;   // robot center on its own axes
-            double bu0 = 1e9, bu1 = -1e9, bv0 = 1e9, bv1 = -1e9;
-            for (double[] p : box) {
-                double u = p[0] * cos + p[1] * sin, v = -p[0] * sin + p[1] * cos;
-                bu0 = Math.min(bu0, u); bu1 = Math.max(bu1, u);
-                bv0 = Math.min(bv0, v); bv1 = Math.max(bv1, v);
-            }
-            if (bu1 <= cu - b || bu0 >= cu + f) continue;
-            if (bv1 <= cv - r || bv0 >= cv + l) continue;
-            return true;
-        }
-        return false;
-    }
-
     /**
      * The Pedro path: the escape (start heading held), the open-space part (turning to the spot's heading by
      * distance, done by TURN_DONE_FRACTION of it, the line where the turn ends is split there), the approach

@@ -6,6 +6,7 @@ import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.bylazar.telemetry.PanelsTelemetry;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
+import com.pedropathing.revhub.drivetrains.Mecanum;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -184,6 +185,9 @@ public class Robot extends OpMode {
 
         poseWriteTimer.reset();
 
+        spotDrive.setTakeOver(this::giveDriveToPedro);
+        ShootingSpotDrive.warmUp();   // so the first X press plans its route quickly
+
         telemetry.addData("Status", "Initialized");
     }
 
@@ -339,8 +343,7 @@ public class Robot extends OpMode {
         boolean holdRequested = gamepad1.a || (TWO_DRIVER && gamepad2.a);
         if (spotDriving) {
             if (!wasSpotDriving) {
-                holdingPosition = false;   // the auto-drive replaces any A hold
-                setPedroMotorDirections();
+                holdingPosition = false;   // the auto-drive replaces any A hold (it already took the motors)
             }
         } else if (holdRequested) {
             if (!holdingPosition) {
@@ -349,7 +352,7 @@ public class Robot extends OpMode {
                 // Pedro only needs the pose copied in when it isn't already the localizer
                 if (!drive.usingPedroLocalizer()) follower.setPose(holdPose);
                 follower.hold(holdPose);
-                setPedroMotorDirections();
+                giveDriveToPedro();
             }
             follower.update();
         } else {
@@ -436,6 +439,8 @@ public class Robot extends OpMode {
         battery.addTelemetry(telemetry);   // "Battery V" / "Battery lowest V": graph them in Panels
         wallFix.addTelemetry(telemetry);
         spotDrive.addTelemetry(telemetry, drive, ALLIANCE);
+        if (spotShoot) telemetry.addData("Auto-drive flywheel", "%.0f / %.0f rpm %s", shooter.getFlywheel().getRpm(),
+                shooter.getFlywheel().getTargetRpm(), shooter.isFlywheelAtThreshold() ? "AT SPEED" : "REVVING");
         // Panels Field widget: robot, turret aim line, aim target, trail
         // Save the live pose every loop: a TeleOp restarted mid-match carries on from here (PoseHandoff)
         PoseHandoff.saveTeleop(drive.getX(), drive.getY(), drive.getHeadingRad(),
@@ -717,6 +722,18 @@ public class Robot extends OpMode {
         hardwareMap.get(DcMotor.class, "frontRightDrive").setDirection(DcMotor.Direction.REVERSE);
         hardwareMap.get(DcMotor.class, "backLeftDrive").setDirection(DcMotor.Direction.FORWARD);
         hardwareMap.get(DcMotor.class, "backRightDrive").setDirection(DcMotor.Direction.REVERSE);
+    }
+
+    /**
+     * Hands the drive motors to Pedro. Call BEFORE Pedro's first update. Pedro remembers the last power it sent
+     * to each wheel and doesn't send the same one again, but the sticks write to the motors behind its back. So
+     * without this, a wheel that Pedro last ran at (say) full power and wants at full power again was never
+     * switched on: the robot sat still or spun. Zero the motors, and Pedro's memory with them.
+     */
+    private void giveDriveToPedro() {
+        drive.stop();
+        setPedroMotorDirections();
+        ((Mecanum) follower.drivetrain).stop(false);   // false = coast, as Pedro drives
     }
 
     private void setPedroMotorDirections() {
