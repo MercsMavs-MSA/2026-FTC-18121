@@ -24,7 +24,7 @@ import org.firstinspires.ftc.teamcode.Maverick.RobotSize;
 import org.firstinspires.ftc.teamcode.Maverick.BatteryTracker;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "Park_ENTROPY", group = "Autonomous")
+@Autonomous(name = "Park_ENTROPY", group = "Autonomous", preselectTeleOp = "18121 Maverick TeleOp")
 public class Park extends LinearOpMode {
 
     private Follower follower;

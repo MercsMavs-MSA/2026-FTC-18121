@@ -87,8 +87,9 @@ public class Vision {
     private final Limelight3A limelight;
     private final ElapsedTime clock = new ElapsedTime();
     // The camera status line (pipeline / fps) is a network request to the Limelight that waits for the reply,
-    // so it's only asked for every STATUS_EVERY_MS; the loop shows the last answer in between.
-    public static double STATUS_EVERY_MS = 250.0;
+    // so it's only asked for in INIT (checkCamera, every STATUS_EVERY_MS). With the camera unplugged it stalls
+    // for 0.1 s or more, so the match loop never asks: it shows the last answer from INIT.
+    public static double STATUS_EVERY_MS = 1000.0;
     private final ElapsedTime statusTimer = new ElapsedTime();
     private String statusLine = null;   // null = not asked yet
 
@@ -109,6 +110,11 @@ public class Vision {
     private int expectedFirstId = -1;      // first tag ID of the up CELL, for telemetry
     private String aimMode = "-";          // what the last used frame centered on
     private String status = "no frames yet";
+
+    /** The camera, or null (instead of crashing INIT) when it isn't in the robot configuration. */
+    public static Vision create(HardwareMap hardwareMap) {
+        return hardwareMap.tryGet(Limelight3A.class, DEVICE_NAME) == null ? null : new Vision(hardwareMap);
+    }
 
     public Vision(HardwareMap hardwareMap) {
         limelight = hardwareMap.get(Limelight3A.class, DEVICE_NAME);
@@ -307,6 +313,12 @@ public class Vision {
         telemetry.addData("Vision tags", "seen %s | using %s", idsSeen,
                 expectedFirstId < 0 ? "-" : expectedFirstId + "-" + (expectedFirstId + TAGS_PER_CELL - 1)
                         + " (middle " + (expectedFirstId + 1) + ", " + (expectedFirstId + 2) + ")");
+        telemetry.addData("Vision camera", "%s | in INIT: %s",
+                limelight.isConnected() ? "connected" : "NOT CONNECTED", statusLine == null ? "not asked" : statusLine);
+    }
+
+    /** INIT only: asks the camera for its pipeline / fps. Waits for the reply, so never call it during a match. */
+    public void checkCamera() {
         if (statusLine == null || statusTimer.milliseconds() >= STATUS_EVERY_MS) {
             statusTimer.reset();
             try {
@@ -317,7 +329,6 @@ public class Vision {
                 statusLine = "status unavailable: " + e.getMessage();
             }
         }
-        telemetry.addData("Vision camera", statusLine);
     }
 
     private static String describeIds(List<LLResultTypes.FiducialResult> tags) {

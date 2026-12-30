@@ -358,7 +358,7 @@ public class Flower_2Tip_auto extends LinearOpMode {
         intake = new Intake(hardwareMap);
         transfer = new Transfer(hardwareMap);
         shooter = new Shooter(hardwareMap, drive);
-        if (Robot.USE_VISION) vision = new Vision(hardwareMap);
+        if (Robot.USE_VISION) vision = Vision.create(hardwareMap);   // null if no Limelight
 
         follower = Constants.create(hardwareMap);
         battery = new BatteryTracker(hardwareMap, "Flower_2Tip_auto");   // TESTING: battery log

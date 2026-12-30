@@ -41,7 +41,9 @@ import java.util.List;
  *   A               flywheel on / off
  *   D-pad up/down   target rpm +/- step              B: step 50 <-> 250 rpm
  *   LB / RB         select the parameter to edit (shown with a > marker)
- *   D-pad left/right  selected parameter -/+  (P 0.5, I 0.05, D 0.05, F 0.1, window 10 rpm)
+ *   D-pad left/right  selected parameter -/+  (window 10 rpm)
+ *                     Flywheel.CONTROL = BANG_BANG: FF_TOP 25, HOLD_KP 0.0001, BAND 10
+ *                     Flywheel.CONTROL = HUB_PIDF:  P 0.5, I 0.05, D 0.05, F 0.1
  *   Y               toggle Flywheel.USE_PIDF (see the warning in telemetry when turning it off)
  *   X (hold)        measure max speed at full power (turns the flywheel off first)
  *   Back            clear the spin-up and ball-dip stats
@@ -60,7 +62,14 @@ public class FlywheelTuner extends LinearOpMode {
     /** Real targets as a fraction of the measured max, for the suggestion line. */
     public static double HEADROOM = 0.85;
 
-    private enum Param { P, I, D, F, WINDOW }
+    private enum Param { FF_TOP, HOLD_KP, BAND, P, I, D, F, WINDOW }
+
+    /** Only the settings the control loop in use actually reads (Flywheel.CONTROL). */
+    private static Param[] usedParams() {
+        return Flywheel.CONTROL == Flywheel.Control.BANG_BANG
+                ? new Param[]{Param.FF_TOP, Param.HOLD_KP, Param.BAND, Param.WINDOW}
+                : new Param[]{Param.P, Param.I, Param.D, Param.F, Param.WINDOW};
+    }
 
     private Flywheel flywheel;
     private DcMotorEx motor;
@@ -91,7 +100,7 @@ public class FlywheelTuner extends LinearOpMode {
         flywheel = new Flywheel(hardwareMap);
         motor = hardwareMap.get(DcMotorEx.class, MOTOR_NAME);
 
-        Param[] params = Param.values();
+        Param[] params = usedParams();
         int sel = 0;
         double target = 2000;
         double step = 50;
@@ -108,6 +117,8 @@ public class FlywheelTuner extends LinearOpMode {
         gainTimer.reset();
         while (opModeIsActive()) {
             for (LynxModule hub : hubs) hub.clearBulkCache();
+            params = usedParams();   // CONTROL can be changed live in Panels
+            sel = Math.min(sel, params.length - 1);
 
             // ---------- inputs ----------
             if (gamepad1.aWasPressed()) on = !on;
@@ -170,6 +181,8 @@ public class FlywheelTuner extends LinearOpMode {
             if (hubGains != null) {
                 telemetry.addData("Hub gains now", "P %.3f  I %.3f  D %.3f  F %.3f", hubGains.p, hubGains.i, hubGains.d, hubGains.f);
             }
+            telemetry.addData("Control", Flywheel.CONTROL == Flywheel.Control.BANG_BANG
+                    ? "BANG_BANG: tune FF_TOP / HOLD_KP / BAND (P, I, D, F and USE_PIDF do nothing)" : "HUB_PIDF");
             telemetry.addData("USE_PIDF", Flywheel.USE_PIDF
                     ? "ON (custom gains sent when the wheel spins up, or after an edit while spinning)"
                     : "off (hub defaults; if you just turned this off, restart the OpMode to be sure they are the defaults)");
@@ -186,7 +199,7 @@ public class FlywheelTuner extends LinearOpMode {
                 telemetry.addData("Max speed", "%.0f ticks/s = %.0f wheel rpm %s",
                         measuredMaxTps, maxRpm, measuring && measureTimer.seconds() < MEASURE_SECONDS ? "(spinning up, keep holding X)" : "");
                 if (measuredMaxTps > 0) {
-                    telemetry.addData("Suggested", "F = %.2f  |  keep targets <= %.0f rpm", 32767.0 / measuredMaxTps, HEADROOM * maxRpm);
+                    telemetry.addData("Suggested", "F = %.2f (HUB_PIDF only)  |  keep targets <= %.0f rpm", 32767.0 / measuredMaxTps, HEADROOM * maxRpm);
                 }
             }
             telemetry.update();
@@ -272,6 +285,9 @@ public class FlywheelTuner extends LinearOpMode {
 
     private void adjust(Param p, int dir) {
         switch (p) {
+            case FF_TOP: Flywheel.FF_TOP_RPM = Math.max(1000, Flywheel.FF_TOP_RPM + dir * 25); break;
+            case HOLD_KP: Flywheel.HOLD_KP = Math.max(0, Math.round((Flywheel.HOLD_KP + dir * 0.0001) * 1e5) / 1e5); break;
+            case BAND: Flywheel.BANG_BAND_RPM = Math.max(0, Flywheel.BANG_BAND_RPM + dir * 10); break;
             case P: Flywheel.P = Math.max(0, r3(Flywheel.P + dir * 0.5)); break;
             case I: Flywheel.I = Math.max(0, r3(Flywheel.I + dir * 0.05)); break;
             case D: Flywheel.D = Math.max(0, r3(Flywheel.D + dir * 0.05)); break;
@@ -285,6 +301,9 @@ public class FlywheelTuner extends LinearOpMode {
 
     private String fmt(Param p) {
         switch (p) {
+            case FF_TOP: return String.format("%.0f rpm (learned: %.0f)", Flywheel.FF_TOP_RPM, flywheel.getLearnedFfTopRpm());
+            case HOLD_KP: return String.format("%.4f", Flywheel.HOLD_KP);
+            case BAND: return String.format("%.0f rpm", Flywheel.BANG_BAND_RPM);
             case P: return String.format("%.3f", Flywheel.P);
             case I: return String.format("%.3f", Flywheel.I);
             case D: return String.format("%.3f", Flywheel.D);

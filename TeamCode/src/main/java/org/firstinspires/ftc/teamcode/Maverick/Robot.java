@@ -178,7 +178,7 @@ public class Robot extends OpMode {
         transfer = new Transfer(hardwareMap);
         shooter = new Shooter(hardwareMap, drive);
         shooter.useTeleopAngleBias = true;   // TeleOp only: ShooterCalculator.Angle*ShotMap turret biases
-        if (USE_VISION) vision = new Vision(hardwareMap);
+        if (USE_VISION) vision = Vision.create(hardwareMap);   // null if there's no Limelight in the configuration
         llPose = new LimelightPoseCorrection(hardwareMap);   // does nothing to the pose while ENABLED is false
         brownout = new BrownoutGuard(hardwareMap);
         battery = new BatteryTracker(hardwareMap, "TeleOp");
@@ -221,6 +221,8 @@ public class Robot extends OpMode {
         drive.addTelemetry(telemetry);
         battery.initLoop(gamepad1);            // TESTING: D-pad left / right = battery number
         battery.addInitTelemetry(telemetry);
+        if (vision != null) vision.checkCamera();   // INIT only: this request can stall the loop
+        else if (USE_VISION) telemetry.addData("WARNING", "no Limelight in the robot configuration: aiming on odometry only");
         telemetry.update();
     }
 
@@ -278,6 +280,13 @@ public class Robot extends OpMode {
         gamepad1.aWasPressed();   // discard the A press from connecting the gamepad (Start + A) so it doesn't reset heading
         gamepad1.dpadRightWasPressed();   // discard INIT battery-number presses so they don't toggle the flower blocker
         gamepad1.dpadLeftWasPressed();
+        gamepad1.dpadDownWasPressed();    // ...and any other INIT press: D-pad down would reset the pose to the corner
+        gamepad1.dpadUpWasPressed();
+        gamepad1.backWasPressed();
+        gamepad1.rightStickButtonWasPressed();
+        gamepad2.dpadRightWasPressed();
+        gamepad2.yWasPressed();
+        gamepad2.backWasPressed();
     }
 
     @Override
@@ -326,6 +335,10 @@ public class Robot extends OpMode {
         // owns the drivetrain, revs the flywheel to the spot's rpm, and feeds once it holds the spot.
         boolean wasSpotDriving = spotDriving;
         spotDriving = spotDrive.update(gamepad1, drive, follower, ALLIANCE, shooter.getFlywheel().getBatteryVolts());
+        if (spotDrive.tookNoRoute()) {   // X found no route and stopped Pedro: take the motors back (A re-grabs its hold)
+            holdingPosition = false;
+            setDriveMotorDirections();
+        }
         spotShoot = spotDriving && spotDrive.wantsShooter();
         spotFeed = spotShoot && spotDrive.wantsFeed(shooter.isFlywheelAtThreshold(), shooter.isTurretAimed());
         shooter.overrideRpm = spotShoot ? spotDrive.spotRpm() : Double.NaN;
@@ -433,7 +446,7 @@ public class Robot extends OpMode {
         intake.addTelemetry(telemetry);
         transfer.addTelemetry(telemetry);
         if (USE_VISION && vision != null) vision.addTelemetry(telemetry);
-        else telemetry.addData("Vision", "OFF (Robot.USE_VISION)");
+        else telemetry.addData("Vision", USE_VISION ? "no Limelight in the robot configuration" : "OFF (Robot.USE_VISION)");
         llPose.addTelemetry(telemetry);
         brownout.addTelemetry(telemetry);
         battery.addTelemetry(telemetry);   // "Battery V" / "Battery lowest V": graph them in Panels
@@ -489,6 +502,14 @@ public class Robot extends OpMode {
     // that isn't firing can see why at a glance.
     private String autoShootStatus = "";
 
+    public static double PAUSE_FEED_OFF_DEG = 30.0;       // shooting pauses while the turret is further off than this
+
+    private boolean turretSwinging() {
+        ShooterCalculator.ShotSolution shot = shooter.getShot();
+        return shooter.getTurret().isSideSwitching() || (shot != null
+                && Math.abs(shooter.getTurret().getAngleRad() - shot.turretAngleRad) > Math.toRadians(PAUSE_FEED_OFF_DEG));
+    }
+
     private void updateAutoShoot() {
         boolean revHeld = gamepad1.right_trigger > 0.5 || gamepad1.right_bumper
                 || (TWO_DRIVER && (gamepad2.right_trigger > 0.5 || gamepad2.right_bumper));
@@ -499,6 +520,12 @@ public class Robot extends OpMode {
             autoShootStatus = !AUTO_SHOOT ? "OFF (Robot.AUTO_SHOOT)"
                     : spotDriving ? "X auto-drive is shooting" : "idle (hold RT to shoot)";
             return;
+        }
+        // The turret is swinging the long way round (wire limit) or is way off the goal: stop feeding until it's
+        // aimed again, then it starts again by itself (flywheel keeps revving, gate stays open).
+        if (autoFeed && AUTO_SHOOT_NEEDS_AIM && !shooter.fixedShot && turretSwinging()) {
+            autoFeed = false;
+            autoReadyTimer.reset();
         }
         if (autoFeed) {                // already shooting: keep going until RT / RB is let go
             autoShootStatus = "SHOOTING (let go of RT / RB to stop)";
@@ -722,6 +749,10 @@ public class Robot extends OpMode {
         hardwareMap.get(DcMotor.class, "frontRightDrive").setDirection(DcMotor.Direction.REVERSE);
         hardwareMap.get(DcMotor.class, "backLeftDrive").setDirection(DcMotor.Direction.FORWARD);
         hardwareMap.get(DcMotor.class, "backRightDrive").setDirection(DcMotor.Direction.REVERSE);
+        // Pedro sets the motors to coast (when it's created and whenever it drives): back to brake for the sticks
+        for (String name : new String[]{"frontLeftDrive", "frontRightDrive", "backLeftDrive", "backRightDrive"}) {
+            hardwareMap.get(DcMotor.class, name).setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        }
     }
 
     /**

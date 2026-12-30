@@ -49,9 +49,11 @@ public class RobotSize {
     // true = the wall-side coordinate of each start pose and of the corner reset is worked out from the size
     // above (wall + bumper distance). false = the old typed-in numbers.
     public static boolean SIZE_BASED_POSES = true;
-    // Where the field walls are, Pedro frame (inches). The field is 144 x 144.
-    public static double WALL_MIN_IN = 0.0;
-    public static double WALL_MAX_IN = 144.0;
+    // Where the field walls are, Pedro frame (inches). The field is DRAWN 144 x 144, but the real walls are
+    // 141.3 in apart, centered on 72 (FieldConstants). MEASURE yours: wall to wall = W, then MIN = 72 - W / 2 and
+    // MAX = 72 + W / 2. (Before: 0 and 144, which put every wall-based pose 1.35 in off.)
+    public static double WALL_MIN_IN = 1.35;
+    public static double WALL_MAX_IN = 142.65;
 
     /** A field wall: which coordinate it fixes and which way is "into the wall" (outward from the field). */
     public enum Wall {

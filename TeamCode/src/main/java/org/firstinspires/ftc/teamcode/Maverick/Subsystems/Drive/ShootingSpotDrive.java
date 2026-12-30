@@ -51,6 +51,7 @@ public class ShootingSpotDrive {
     private String route = "-";
     private String status = "idle";
     private Runnable takeOver = null;               // hands the drive motors to Pedro (Robot.giveDriveToPedro)
+    private boolean noRoute = false;                // the last trip had no route (see tookNoRoute)
     private boolean sticksReleased = false;         // the sticks have been let go since the trip started
 
     /** Run right before Pedro starts driving a trip: must hand it the drive motors. */
@@ -214,6 +215,13 @@ public class ShootingSpotDrive {
         return feeding;
     }
 
+    /** True once after a NO ROUTE: Pedro was stopped, so any A hold is gone and the motors are on coast. */
+    public boolean tookNoRoute() {
+        boolean was = noRoute;
+        noRoute = false;
+        return was;
+    }
+
     /** True while driving to the spot (not yet holding it). */
     public boolean isDriving() {
         return state == State.DRIVING;
@@ -274,6 +282,7 @@ public class ShootingSpotDrive {
             route = "-";
             status = "NO ROUTE to " + goalName + " (can't get there without touching something)";
             follower.stop();
+            noRoute = true;
             return;
         }
         if (!drive.usingPedroLocalizer()) follower.setPose(startPose);   // Pedro needs the current pose
@@ -505,7 +514,8 @@ public class ShootingSpotDrive {
             minX = Math.min(minX, cx); maxX = Math.max(maxX, cx);
             minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
         }
-        double wall = Math.min(Math.min(minX, 144 - maxX), Math.min(minY, 144 - maxY));
+        double wall = Math.min(Math.min(minX - RobotSize.WALL_MIN_IN, RobotSize.WALL_MAX_IN - maxX),
+                Math.min(minY - RobotSize.WALL_MIN_IN, RobotSize.WALL_MAX_IN - maxY));
         double c = Math.max(0.0, ShootingSpots.CLEARANCE_IN), wc = ShootingSpots.WALL_CLEARANCE_IN;
         double best = wall < 0 ? wall : wc < 0.01 ? 1e9 : wall * Math.max(1.0, c / wc);
         double cu = x * cos + y * sin, cv = -x * sin + y * cos;   // robot center on its own axes
@@ -625,7 +635,8 @@ public class ShootingSpotDrive {
     /** True if the robot can turn on the spot at (x, y): its turning circle (+ room) misses every obstacle and wall. */
     private static boolean canTurnAt(double x, double y, double free) {
         double wall = turnRadiusIn() + Math.max(0.0, ShootingSpots.WALL_CLEARANCE_IN);
-        if (x < wall || x > 144 - wall || y < wall || y > 144 - wall) return false;
+        double lo = RobotSize.WALL_MIN_IN + wall, hi = RobotSize.WALL_MAX_IN - wall;
+        if (x < lo || x > hi || y < lo || y > hi) return false;
         for (double[] o : ShootingSpots.obstacles()) {
             double dx = Math.max(Math.max(o[0] - x, 0.0), x - o[1]);
             double dy = Math.max(Math.max(o[2] - y, 0.0), y - o[3]);

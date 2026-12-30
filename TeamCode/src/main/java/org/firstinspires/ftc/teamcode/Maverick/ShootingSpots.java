@@ -85,7 +85,8 @@ public class ShootingSpots {
     public static double RED_TOP_LOW_BATT_X = 56.184725848563964,  RED_TOP_LOW_BATT_Y = 118.46605744125327,  RED_TOP_LOW_BATT_DEG = 270;
 
     // ===== Spot choice =====
-    public static double LOW_BATTERY_VOLTS = 12.0;     // battery below this: always the low-battery spot
+    public static double LOW_BATTERY_VOLTS = 11.0;     // battery below this: always the low-battery spot (read while driving
+                                                       // with the flywheel on, so well under the resting voltage)
     public static double BATTERY_SMOOTHING = 0.1;      // 0-1: share of each new battery reading used (lower = steadier)
     public static double SIDE_SPLIT_Y = 72.0;          // RED frame: robot below this = bottom side, above = top side
 
@@ -104,17 +105,18 @@ public class ShootingSpots {
     public static double TURN_DONE_FRACTION = 0.8;     // finish turning by this share of the open-space part
     public static double MIN_TURN_IN = 4.0;            // a big turn needs at least this much open-space driving
     public static double ESCAPE_MAX_IN = 36.0;         // furthest it looks for a place to turn, from the start / spot
-    public static double RED_HIVE_MIN_X = 46.0,   RED_HIVE_MAX_X = 48.6,   RED_HIVE_MIN_Y = 50.0,   RED_HIVE_MAX_Y = 91.4;
-    public static double BLUE_HIVE_MIN_X = 93.9,  BLUE_HIVE_MAX_X = 96.5,  BLUE_HIVE_MIN_Y = 50.0,  BLUE_HIVE_MAX_Y = 91.4;
-    public static double SCORING_FLOWER_MIN_X = 43.4,  SCORING_FLOWER_MAX_X = 50.1,  SCORING_FLOWER_MIN_Y = 137.7, SCORING_FLOWER_MAX_Y = 141.5;
-    public static double AUDIENCE_FLOWER_MIN_X = 91.15, AUDIENCE_FLOWER_MAX_X = 97.8, AUDIENCE_FLOWER_MIN_Y = 0.0, AUDIENCE_FLOWER_MAX_Y = 3.8;
-    public static double RED_FLOWER_MIN_X = 0.0,   RED_FLOWER_MAX_X = 3.8,   RED_FLOWER_MIN_Y = 43.65, RED_FLOWER_MAX_Y = 50.35;
-    public static double BLUE_FLOWER_MIN_X = 137.7, BLUE_FLOWER_MAX_X = 141.5, BLUE_FLOWER_MIN_Y = 91.4, BLUE_FLOWER_MAX_Y = 98.1;
+    // Same frame as the walls (RobotSize.WALL_MIN_IN / WALL_MAX_IN) and the aim points: centered on 72.
+    public static double RED_HIVE_MIN_X = 46.75,   RED_HIVE_MAX_X = 49.35,   RED_HIVE_MIN_Y = 51.30,   RED_HIVE_MAX_Y = 92.70;
+    public static double BLUE_HIVE_MIN_X = 94.65,  BLUE_HIVE_MAX_X = 97.25,  BLUE_HIVE_MIN_Y = 51.30,  BLUE_HIVE_MAX_Y = 92.70;
+    public static double SCORING_FLOWER_MIN_X = 44.80,  SCORING_FLOWER_MAX_X = 51.50,  SCORING_FLOWER_MIN_Y = 138.95, SCORING_FLOWER_MAX_Y = 142.75;
+    public static double AUDIENCE_FLOWER_MIN_X = 92.55, AUDIENCE_FLOWER_MAX_X = 99.20, AUDIENCE_FLOWER_MIN_Y = 1.25, AUDIENCE_FLOWER_MAX_Y = 5.05;
+    public static double RED_FLOWER_MIN_X = 1.25,   RED_FLOWER_MAX_X = 5.05,   RED_FLOWER_MIN_Y = 44.75, RED_FLOWER_MAX_Y = 51.45;
+    public static double BLUE_FLOWER_MIN_X = 138.95, BLUE_FLOWER_MAX_X = 142.75, BLUE_FLOWER_MIN_Y = 92.50, BLUE_FLOWER_MAX_Y = 99.20;
 
     // ===== Cancel =====
     public static double STICK_CANCEL = 0.3;           // any drive stick pushed past this cancels (one still held
                                                        // from driving when X is pressed doesn't, until it's let go)
-    public static double TIMEOUT_S = 4.0;              // not arrived by then: cancel
+    public static double TIMEOUT_S = 8.0;              // not arrived by then: cancel (stuck is caught much sooner, below)
     public static double STUCK_SPEED_IN_S = 2.0;       // slower than this...
     public static double STUCK_TURN_DEG_S = 20.0;      // ...and turning slower than this...
     public static double STUCK_TIME_S = 0.5;           // ...for this long (before arriving): cancel

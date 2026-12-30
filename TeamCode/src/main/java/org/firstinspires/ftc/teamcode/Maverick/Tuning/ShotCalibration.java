@@ -325,9 +325,24 @@ public class ShotCalibration extends OpMode {
                 lines.add(String.format(Locale.US, "// %.0f in: need a GOOD, or both a SHORT and a LONG", dist));
                 continue;
             }
-            lines.add(String.format(Locale.US, "{ %.0f, %.0f },   // %s", dist, Math.round(rpm / 5.0) * 5.0, note));
+            // SHOT_TABLE rows are { distance, BASE rpm, band }: base = the real rpm + what the band's modifier takes off
+            int band = bandFor(dist);
+            double minus = band == 0 ? ShooterCalculator.MinusCloseShotMap
+                    : band == 1 ? ShooterCalculator.MinusMedShotMap : ShooterCalculator.MinusFarShotMap;
+            lines.add(String.format(Locale.US, "{ %.0f, %.0f, %d },   // real %.0f rpm, %s",
+                    dist, Math.round((rpm + minus) / 5.0) * 5.0, band, rpm, note));
         }
         return lines;
+    }
+
+    /** Which shot map band (0 close, 1 medium, 2 far) the nearest SHOT_TABLE row is in. */
+    private static int bandFor(double dist) {
+        double best = Double.MAX_VALUE;
+        int band = 0;
+        for (double[] row : ShooterCalculator.SHOT_TABLE) {
+            if (Math.abs(row[0] - dist) < best) { best = Math.abs(row[0] - dist); band = (int) row[2]; }
+        }
+        return band;
     }
 
     private void appendCsv(String line) {

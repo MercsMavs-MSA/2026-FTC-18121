@@ -100,7 +100,7 @@ public class Shooter {
     public boolean useTeleopAngleBias = false;
     // TeleOp sets this every loop (Robot.MOVING_SHOT_COMP_TELEOP): shooting-while-moving compensation for
     // this OpMode only. Not static, so it can't leak into an auto run afterwards.
-    public boolean teleopMovingComp = true;
+    public boolean teleopMovingComp = false;   // off unless TeleOp turns it on: the autos never use it
     private double angleBiasRad = 0.0;   // the bias used this loop, for telemetry
     // TeleOp sets this every loop: true while aiming at the top CELL (cell B). Turns on the top-close rpm trim.
     public boolean teleopTopCell = false;
