@@ -74,6 +74,7 @@ public class PedroLocalization {
             pinpoint.setEncoderResolution(c.podType.get());
         }
         pinpoint.setEncoderDirections(c.xPodDirection.get(), c.yPodDirection.get());
+        Constants.applyYawScalar(pinpoint);
         if (reset) pinpoint.resetPosAndIMU();
     }
 }

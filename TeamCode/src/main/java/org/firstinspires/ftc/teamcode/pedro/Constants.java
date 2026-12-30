@@ -11,6 +11,8 @@ import com.pedropathing.revhub.drivetrains.MecanumConfig;
 import com.pedropathing.revhub.localizers.PinpointConfig;
 import com.pedropathing.revhub.localizers.PinpointLocalizer;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot.LogoFacingDirection;
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot.UsbFacingDirection;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
@@ -21,6 +23,19 @@ public class Constants {
     // The pod offsets used before RobotSize (inches): X pod left of center, Y pod forward of center.
     public static final double OLD_X_POD_OFFSET = 2.9461084200641303;
     public static final double OLD_Y_POD_OFFSET = -2.3304221386045922;
+
+    // ===== The two IMUs (Pinpoint and Control Hub). Copy these 5 lines from the "IMU Compare Tuner" OpMode =====
+    // The HUB_ ones and IMU_WARN_DEG are only used by that tuner so far, not by TeleOp or the autos.
+    public static LogoFacingDirection HUB_IMU_LOGO = LogoFacingDirection.UP;
+    public static UsbFacingDirection HUB_IMU_USB = UsbFacingDirection.FORWARD;
+    public static double HUB_IMU_SCALE = 1.00000;         // real degrees per degree the hub IMU reads
+    public static double PINPOINT_YAW_SCALAR = 0.00000;   // 0 = goBILDA's own calibration (going back to 0 needs a robot power cycle)
+    public static double IMU_WARN_DEG = 3.0;              // the two further apart than this = something is wrong
+
+    /** Tuned Pinpoint heading scale, if there is one. Used everywhere the Pinpoint is set up. */
+    public static void applyYawScalar(GoBildaPinpointDriver pinpoint) {
+        if (PINPOINT_YAW_SCALAR > 0) pinpoint.setYawScalar(PINPOINT_YAW_SCALAR);
+    }
 
     /**
      * Puts the pod offsets into localizerConfig: from RobotSize (the robot's real size, from the CAD) when
@@ -97,6 +112,7 @@ public class Constants {
         if (keepPose) localizerConfig.resetMode.set(PinpointLocalizer.ResetMode.NONE);
         try {
             Mecanum drivetrain = new ScaledMecanum(h, drivetrainConfig);   // BrownoutGuard can turn it down
+            applyYawScalar(h.get(GoBildaPinpointDriver.class, localizerConfig.name.get()));
             PinpointLocalizer localizer = new PinpointLocalizer(h, localizerConfig);
             Foresight algorithm = new Foresight(foresightConfig);
             return new Follower(localizer, drivetrain, algorithm);
