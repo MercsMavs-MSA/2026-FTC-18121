@@ -17,6 +17,35 @@ A full debrief of each meeting from the past two weeks, newest first: what was w
 
 ---
 
+### December 30, 2026: Testing branch: tuner for the two IMUs
+**Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
+
+**Goal:** get ready to check the robot's heading with two sensors: the IMU in the Pinpoint (the heading the robot uses) and the one in the Control Hub (a backup).
+
+**New "IMU Compare Tuner" (`Tuning/ImuCompareTuner.java`)**
+* Needs open space and a flat wall, and takes about 4 minutes. The Control Hub's IMU must be called `imu` in the robot configuration (`HUB_IMU_NAME`). Keep the robot still in INIT.
+* A = next step. While it spins by itself, B or any stick stops it.
+
+  | Step | What happens | What it finds |
+  |---|---|---|
+  | 1. Hub mounting | Turns once by itself in open space | Which way the Control Hub is mounted |
+  | 2. Wall | You push the back flat against a wall | The exact starting angle |
+  | 3. Drift | Stands still for `DRIFT_S` (30 s) | How fast each heading creeps |
+  | 4. Spin | Spins `SPIN_TURNS` (10) turns by itself in open space | |
+  | 5. Same wall again | You push the back flat against the same wall | Each IMU's scale error |
+  | 6. Drive | You drive like in a match for at least `DRIVE_MIN_S` (30 s) | How far apart the two normally get |
+* If the numbers after step 5 don't make sense (another wall, or not flat), it does steps 2 to 5 again.
+* The Pinpoint's scale is only changed if it's more than 0.25% off (`PINPOINT_OK_ERROR`), because goBILDA already calibrates it.
+* It ends with 5 lines to **copy into `pedro/Constants.java`**: `HUB_IMU_LOGO`, `HUB_IMU_USB`, `HUB_IMU_SCALE`, `PINPOINT_YAW_SCALAR` and `IMU_WARN_DEG`. They're in the robot log too.
+
+**What the 5 values do**
+* `PINPOINT_YAW_SCALAR` is used by TeleOp and the autonomous programs. 0 (the default) keeps goBILDA's calibration, so nothing changes until it's tuned. Going back to 0 needs a robot power cycle.
+* The other four are only used by the tuner so far. **TeleOp doesn't compare the two IMUs yet.**
+
+**Still to do:** run it on the robot (it hasn't been yet) and copy the 5 lines in. If `PINPOINT_YAW_SCALAR` isn't 0, re-check the autonomous programs. Then add the comparison to TeleOp.
+
+---
+
 ### December 29, 2026: Testing branch: ball-counting autonomous, wall positions and match-safety fixes
 **Contributor:** Shaurya Modi (sn402323red)  **Branch:** `MAV-Testing`
 
@@ -973,10 +1002,11 @@ OpModes for tuning the robot (they show in the "Tuning" group on the Driver Stat
 * **`FlowerServoTuner.java`**: finds the flower servo positions.
 * **`OdometryShotTuner.java`** (testing, `MAV-Testing`): one OpMode for pod offsets, pod scale, turret response, shooting-spot rpm and the shot map.
 * **`TurretTuner.java`** (testing, `MAV-Testing`): automatic. Start the turret at HOME, press START, and it measures `kS` / `kV` and tunes `kP` / `kD` by itself, then goes home. Copy the numbers into `Turret.java`.
+* **`ImuCompareTuner.java`** (testing, `MAV-Testing`): compares the Pinpoint's IMU with the Control Hub's, step by step on the screen. Copy the 5 lines it ends with into `pedro/Constants.java`.
 
 ### pedro/
 The [Pedro Pathing](https://pedropathing.com) setup.
-* **`Constants.java`**: the tuned follower constants for Maverick. Autonomous OpModes create the follower with `Constants.create(hardwareMap)`. On `MAV-Testing` the pod offsets come from `RobotSize` (`applyPodOffsets()`).
+* **`Constants.java`**: the tuned follower constants for Maverick. Autonomous OpModes create the follower with `Constants.create(hardwareMap)`. On `MAV-Testing` the pod offsets come from `RobotSize` (`applyPodOffsets()`). It also holds the two IMUs' settings from the IMU Compare Tuner; `applyYawScalar()` sets the Pinpoint's heading scale when `PINPOINT_YAW_SCALAR` isn't 0.
 * **`ScaledMecanum.java`** (testing): Pedro's mecanum drivetrain, turned down by the brownout guard.
 * **`Tuning.java`** and **`procedures/`**: Pedro's tuning OpModes (localizer, velocity, PID tuners).
 
@@ -1127,7 +1157,7 @@ Blue is red turned half a turn around the field center, (x, y, h) → (144 − x
 ## Changing values live
 
 Many settings can be changed while the robot is running, without redeploying the code:
-* **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel`, `Turret`, `Intake`, `Transfer`, `Vision`, `OdometryReset`, `TurretTuner`, `RobotSize`, `ShootingSpots`, `BrownoutGuard`, `WallOdometryFix`, `LimelightPoseCorrection`, `BatteryTracker`, `ControllerLights`, `OdometryShotTuner`, `Flower_2Tip_auto` and `Flower_2Tip_Testing`.
-* **Panels:** every Maverick class with settings is marked `@Configurable`: `Robot` (TeleOp: auto shoot, moving shot, match timer, ...), `Shooter`, `ShooterCalculator`, `Turret`, `TurretRTP`, `Flywheel`, `Intake`, `Transfer`, `Vision`, `LimelightPoseCorrection`, `Drive`, `PedroLocalization`, `BrownoutGuard`, `WallOdometryFix`, `ShootingSpots`, `OdometryReset`, `PoseHandoff`, `RobotSize`, `BatteryTracker`, `ControllerLights`, `PanelsDrawing`, `Flower_2Tip_auto`, `Flower_2Tip_Testing` and the tuners (`TurretTuner`, `FlywheelTuner`, `ShotCalibration`, `OdometryShotTuner`). Pedro Pathing's own files (`pedro/`) are left as they are. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
+* **FTC Dashboard:** classes marked `@Config`: `Shooter`, `ShooterCalculator`, `Flywheel`, `Turret`, `Intake`, `Transfer`, `Vision`, `OdometryReset`, `TurretTuner`, `RobotSize`, `ShootingSpots`, `BrownoutGuard`, `WallOdometryFix`, `LimelightPoseCorrection`, `BatteryTracker`, `ControllerLights`, `OdometryShotTuner`, `ImuCompareTuner`, `Flower_2Tip_auto` and `Flower_2Tip_Testing`.
+* **Panels:** every Maverick class with settings is marked `@Configurable`: `Robot` (TeleOp: auto shoot, moving shot, match timer, ...), `Shooter`, `ShooterCalculator`, `Turret`, `TurretRTP`, `Flywheel`, `Intake`, `Transfer`, `Vision`, `LimelightPoseCorrection`, `Drive`, `PedroLocalization`, `BrownoutGuard`, `WallOdometryFix`, `ShootingSpots`, `OdometryReset`, `PoseHandoff`, `RobotSize`, `BatteryTracker`, `ControllerLights`, `PanelsDrawing`, `Flower_2Tip_auto`, `Flower_2Tip_Testing` and the tuners (`TurretTuner`, `FlywheelTuner`, `ShotCalibration`, `OdometryShotTuner`, `ImuCompareTuner`). Pedro Pathing's own files (`pedro/`) are left as they are. Panels also shows the robot, turret aim line and target on its Field widget (`PanelsDrawing.java`).
 
 To make another class live-tunable, add `@Config` and / or `@Configurable` above it. **Values changed live are lost when the robot app restarts:** once a good value is found, write it into the code so it's kept.
