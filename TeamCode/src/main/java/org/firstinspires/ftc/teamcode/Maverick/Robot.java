@@ -413,8 +413,10 @@ public class Robot extends OpMode {
                     shooter.getTurret().getAngleRad(), shooter.getTurret().getVelocityRadPerSec(),
                     TARGET_X, TARGET_Y, FieldConstants.aimTagFirstId(ALLIANCE, hiveState));
             shooter.setAimCorrection(vision.getCorrectionRad());
+            shooter.visionAiming = vision.hasCorrection();   // centered on the tags: skip the distance angle biases
         } else {
             shooter.setAimCorrection(0.0);
+            shooter.visionAiming = false;
         }
         boolean flowerClear = flowerTimer.seconds() >= FLOWER_CLEAR_S;
         if (flowerClear) shooter.update();   // turret + flywheel do nothing until the flower has moved

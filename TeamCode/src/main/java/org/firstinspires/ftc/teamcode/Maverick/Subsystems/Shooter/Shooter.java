@@ -93,11 +93,17 @@ public class Shooter {
     public double overrideRpm = Double.NaN;
     private double fixedTurretRad = Double.NaN;   // turret angle grabbed when fixedShot turned on (NaN = not holding)
 
-    public double turretBias = Math.toRadians(1);     // radians, added to the turret setpoint
+    // Aim for EVERY shot (TeleOp and autos), degrees. Shots land LEFT -> lower it, RIGHT -> raise it. Live in Panels.
+    // Was 1 (written as turretBias); 0 = 1 deg more right.
+    public static double TURRET_AIM_DEG = 0.0;
+    public double turretBias = 0.0;     // radians, added on top of TURRET_AIM_DEG (auto trims)
     public double flywheelBias = 0.0;   // rpm, added to the shot speed
     // true = use ShooterCalculator's per-distance turret angle biases. Only TeleOp (Robot.java) sets this;
     // it stays false in the autos, which have their own trims.
     public boolean useTeleopAngleBias = false;
+    // TeleOp sets this every loop: true once the Limelight has corrected the aim. The distance angle biases are then
+    // skipped: they are for odometry-only aiming, and on top of vision they push the aim off the middle of the tags.
+    public boolean visionAiming = false;
     // TeleOp sets this every loop (Robot.MOVING_SHOT_COMP_TELEOP): shooting-while-moving compensation for
     // this OpMode only. Not static, so it can't leak into an auto run afterwards.
     public boolean teleopMovingComp = false;   // off unless TeleOp turns it on: the autos never use it
@@ -158,7 +164,7 @@ public class Shooter {
         }
 
         // TeleOp only: the shot map's per-distance turret angle bias (ShooterCalculator.Angle*ShotMap)
-        angleBiasRad = useTeleopAngleBias
+        angleBiasRad = (useTeleopAngleBias && !visionAiming)
                 ? ShooterCalculator.angleBiasRad(Math.hypot(aimX - drive.getX(), aimY - drive.getY())) : 0.0;
 
         // turning: turn the turret the opposite way ahead of time so it keeps up
@@ -169,7 +175,7 @@ public class Shooter {
         calculatedShot = ShooterCalculator.solve(
                 drive.getX(), drive.getY(), drive.getHeadingRad(),
                 aimX, aimY,
-                turret.getAngleRad(), aimCorrectionRad + angleBiasRad + turretBias + turnLeadRad);
+                turret.getAngleRad(), aimCorrectionRad + angleBiasRad + turretBias + Math.toRadians(TURRET_AIM_DEG) + turnLeadRad);
         // speed from the virtual goal's distance, or from the real goal's
         rpmShot = (LEAD_ADJUSTS_RPM || leadIn == 0.0) ? calculatedShot : ShooterCalculator.solve(
                 drive.getX(), drive.getY(), drive.getHeadingRad(),

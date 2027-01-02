@@ -74,8 +74,8 @@ public class Vision {
     public static int ACCEPT_FIRST_READINGS = 3;
     // Frames are matched to where the turret / robot were when taken, so these can be much higher than the
     // old 35 deg/s. Lower them if the correction wobbles while turning.
-    public static double MAX_TURRET_SPEED_DEG_S = 90.0;
-    public static double MAX_ROBOT_TURN_DEG_S = 60.0;
+    public static double MAX_TURRET_SPEED_DEG_S = 180.0;
+    public static double MAX_ROBOT_TURN_DEG_S = 120.0;
     public static double MAX_FRAME_AGE_MS = 100.0;
     public static boolean LATENCY_COMP = true;         // false = use the turret / pose from now, not from the picture
 
@@ -220,6 +220,7 @@ public class Vision {
                 reseeds++;
                 used++;
                 rejectStreak = 0;
+                usedSinceReset++;
                 lastRejectedRad = Double.NaN;
                 lastUsedS = now;
                 aimMode = mode;
@@ -265,6 +266,9 @@ public class Vision {
 
     /** Add to the turret aim, radians (+ = turn left / CCW). */
     public double getCorrectionRad() { return correctionRad; }
+
+    /** True once the camera has corrected the aim since the last reset (the correction is kept when tags drop out). */
+    public boolean hasCorrection() { return usedSinceReset > 0; }
 
     /** True if a frame was used in the last second. */
     public boolean hasRecentFix() { return clock.seconds() - lastUsedS < 1.0; }

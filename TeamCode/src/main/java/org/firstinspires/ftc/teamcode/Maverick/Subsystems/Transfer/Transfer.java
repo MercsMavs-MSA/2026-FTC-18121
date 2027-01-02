@@ -23,6 +23,9 @@ public class Transfer {
         REVERSING
     }
 
+    // true = transferMotor spins the opposite way from the old gear setup (pulleys don't flip the direction like
+    // the gears did). false = the old direction. Read when the OpMode inits, so re-init after changing it.
+    public static boolean TRANSFER_REVERSED = true;
     public static double TRANSFER_MAX_POWER = 1.0;
     public static double TRANSFER_REVERSE_POWER = -1.0;
     public static double INTAKING_POWER = 0.65;   // transfer power while intaking (was TRANSFER_MAX_POWER * 0.75)
@@ -80,7 +83,7 @@ public class Transfer {
 
     public Transfer(HardwareMap hardwareMap) {
         transfer = hardwareMap.get(DcMotorEx.class, "transferMotor");
-        transfer.setDirection(DcMotor.Direction.REVERSE);
+        transfer.setDirection(TRANSFER_REVERSED ? DcMotor.Direction.FORWARD : DcMotor.Direction.REVERSE);
         transfer.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         transfer.setPower(0);
 
