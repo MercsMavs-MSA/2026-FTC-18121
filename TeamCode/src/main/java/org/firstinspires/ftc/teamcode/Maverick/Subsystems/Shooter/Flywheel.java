@@ -94,6 +94,7 @@ public class Flywheel {
     private double volts = 12.5;
     private final ElapsedTime voltTimer = new ElapsedTime();
     private double appliedPower = 0.0;
+    private double steadyVolts = Double.NaN;   // smoothed battery voltage, skipping full-power bursts (they pull it down for a moment)
 
     public Flywheel(HardwareMap hardwareMap) {
         shooterMotor = hardwareMap.get(DcMotorEx.class, "flywheelMotor");
@@ -103,6 +104,7 @@ public class Flywheel {
             if (v.getVoltage() > 0) { battery = v; break; }
         }
         if (battery != null) volts = battery.getVoltage();
+        steadyVolts = volts;
         coast();
     }
 
@@ -204,7 +206,11 @@ public class Flywheel {
         }
         if (battery != null && voltTimer.milliseconds() > 250) {   // reading the battery is slow: 4x a second is plenty
             double v = battery.getVoltage();
-            if (v > 6) volts = v;
+            if (v > 6) {
+                volts = v;
+                // about a 2 s average, so a quick dip doesn't move the target speed during a volley
+                if (sinceFullPower.milliseconds() > 300) steadyVolts += 0.12 * (v - steadyVolts);
+            }
             voltTimer.reset();
         }
 
@@ -253,6 +259,9 @@ public class Flywheel {
     /** Motor power we last applied (BANG_BANG / full power), 0..1. NaN-free; 0 when the hub's loop is driving. */
     public double  getAppliedPower() { return velocityMode ? 0.0 : appliedPower; }
     public double  getBatteryVolts() { return volts; }
+    public double  getSteadyVolts()  { return steadyVolts; }
+    /** About the fastest the wheel can spin on this battery (true wheel rpm). */
+    public double  getTopRpmNow()    { return getLearnedFfTopRpm() * steadyVolts / FF_VOLTAGE; }
     public double  getLoopMs()       { return loopMs; }
     /** The FF_TOP_RPM the loop has learned: copy it into FF_TOP_RPM. */
     public double  getLearnedFfTopRpm() { return FF_TOP_RPM / ffScale; }

@@ -4,6 +4,7 @@ import com.acmerobotics.dashboard.config.Config;
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.Maverick.Subsystems.Drive.Drive;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -30,6 +31,15 @@ public class Shooter {
     // ===== The two constant shot speeds (true wheel rpm), used when USE_SHOT_MAP is false =====
     public static double CLOSE_RPM = 3250.0;   // default at the start of every OpMode
     public static double FAR_RPM = 3600.0;
+
+    // ===== LOW BATTERY BOOST (TeleOp and autos) =====
+    // The lower the battery, the faster the flywheel target: + BATTERY_RPM_PER_VOLT for every volt under BATTERY_FULL_VOLTS.
+    // Shots SHORT on a low battery -> raise BATTERY_RPM_PER_VOLT, LONG -> lower it. 0 = off.
+    public static double BATTERY_RPM_PER_VOLT = 25;
+    public static double BATTERY_FULL_VOLTS = 12.5;     // at or above this: no boost
+    public static double BATTERY_MAX_BOOST_RPM = 100;
+    // The boost never pushes the target past this share of what the battery can reach, or it would never be "at speed".
+    public static double BATTERY_TOP_SHARE = 0.93;
 
     // ===== Turret =====
     // false: the turret aims only while shooting and parks at HOME_DEG otherwise (keeps the wiring slack).
@@ -263,8 +273,21 @@ public class Shooter {
         return MOVING_SHOT_COMP || teleopMovingComp;
     }
 
-    /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM. */
+    /** The shot speed: the shot map's speed for the current distance, or CLOSE_RPM / FAR_RPM.
+     *  Includes the low battery boost. */
     public double shotRpm() {
+        double base = baseShotRpm();
+        return base + batteryBoostRpm(base);
+    }
+
+    /** Extra rpm for a low battery (0 when it's charged). */
+    private double batteryBoostRpm(double base) {
+        double boost = Range.clip((BATTERY_FULL_VOLTS - flywheel.getSteadyVolts()) * BATTERY_RPM_PER_VOLT, 0.0, BATTERY_MAX_BOOST_RPM);
+        return Math.min(boost, Math.max(0.0, BATTERY_TOP_SHARE * flywheel.getTopRpmNow() - base));
+    }
+
+    /** The shot speed without the low battery boost. */
+    private double baseShotRpm() {
         if (!Double.isNaN(overrideRpm)) return overrideRpm;
         if (!Double.isNaN(lockedRpm)) return lockedRpm;
         if (fixedShot) return fixedShotRpm();
@@ -283,7 +306,7 @@ public class Shooter {
     /** Freeze the shot speed at what it is now, so moving the robot doesn't change it. */
     public void lockShotRpm() {
         lockedRpm = Double.NaN;   // read the live value, not an old lock
-        lockedRpm = shotRpm();
+        lockedRpm = baseShotRpm();   // the battery boost is added on top
     }
 
     /** Back to the shot map / CLOSE / FAR speed. */
@@ -371,6 +394,7 @@ public class Shooter {
         } else {
             telemetry.addData("Shot speed", "%s  %.0f rpm   (Back toggles)", shotName(), shotRpm());
         }
+        telemetry.addData("Battery boost", "%+.0f rpm at %.1f V", batteryBoostRpm(baseShotRpm()), flywheel.getSteadyVolts());
         telemetry.addData("Distance", "%.1f in", calculatedShot.distanceIn);
         if (useTeleopAngleBias) telemetry.addData("Angle bias (TeleOp)", "%+.1f deg (+ = left)", Math.toDegrees(angleBiasRad));
         if (useTeleopAngleBias) telemetry.addData("Top close trim (TeleOp)", teleopTopCell
